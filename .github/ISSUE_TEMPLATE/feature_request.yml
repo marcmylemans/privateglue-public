@@ -1,0 +1,27 @@
+name: Feature request
+description: An idea that would make PrivateGlue more useful for you.
+labels: ["enhancement", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you post, have a look at the [open feature requests](https://github.com/marcmylemans/privateglue-public/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement). If yours is there, a thumbs up on it helps decide what comes next.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation or the problem, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you picture it working in PrivateGlue.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you handle it today?
+      description: A workaround, another tool, or not at all.
