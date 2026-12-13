@@ -4,7 +4,7 @@ PrivateGlue stores credentials, so security reports get priority.
 
 ## Report a problem
 
-Please do not open a public issue for a security problem. Instead, use [Report a vulnerability](https://github.com/marcmylemans/privateglue-public/security/advisories/new) on GitHub, or email info@mylemans.online.
+Please do not open a public issue for a security problem. Instead, email info@mylemans.online.
 
 Include what you found, the version you tested and the steps to reproduce it. You get a reply as soon as possible, and a fix is released before the details are made public.
 
