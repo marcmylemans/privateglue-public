@@ -2,6 +2,10 @@
 
 Thanks for thinking about helping. The easiest ways to help are a bug report, a feature request, or a thumbs up on an issue you also want.
 
+## Ask a question
+
+Not sure how something works, or want to show how you use PrivateGlue? [Ask in Discussions](https://github.com/marcmylemans/privateglue-public/discussions/categories/q-a). Answers there end up in the user guide.
+
 ## Report a bug
 
 [Open a bug report](https://github.com/marcmylemans/privateglue-public/issues/new?template=bug_report.yml). The form asks for your version and how you run PrivateGlue, which is usually all that is needed to reproduce it. Leave out passwords, API keys and real host names: issues are public.

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Ask a question
+    url: https://github.com/marcmylemans/privateglue-public/discussions/categories/q-a
+    about: Not sure how something works, or want to share how you use PrivateGlue? Ask in Discussions.
   - name: User guide
     url: https://privateglue.app/docs/
     about: Installing, updating, backups, network scan, integrations and troubleshooting.
