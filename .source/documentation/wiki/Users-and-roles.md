@@ -26,6 +26,10 @@ The account created on the setup screen is the administrator. After that there i
 2. Choose a username, a temporary password and a role.
 3. Give the person the temporary password. They must choose their own at first sign-in.
 
+If the install has a cap on accounts (`PG_MAX_USERS`, see [Configuration](Configuration)),
+Users shows how many are in use, for example "3 of 5 users". At the limit **Add user** is
+gone: remove someone first. Every account counts, read-only ones too.
+
 ## Change or remove someone
 
 Under **Users** you can change a role, set a new password or delete an account.

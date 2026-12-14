@@ -59,6 +59,7 @@ SENTENCES = {
     "credential.unshared_with_agents": "Stopped sharing credential with AI agents",
     "notifications.settings_saved": "Saved notification settings",
     "notifications.test_sent": "Sent a test notification",
+    "plan.billing_opened": "Opened the billing page",
 }
 
 # The same, as the end of "<user> ..." in the Activity panel of a credential.

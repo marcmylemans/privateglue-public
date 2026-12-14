@@ -4,8 +4,17 @@
 
 {% block content %}
 {% call ui.page_header('Users', 'Who can sign in, and what they are allowed to do.', count=users|length) %}
+  {% if can_add %}
   <a href="{{ url_for('admin.create_user') }}" class="btn btn-primary"><i class="bi bi-person-plus" aria-hidden="true"></i> Add user</a>
+  {% endif %}
 {% endcall %}
+
+{% if user_limit %}
+<p class="small text-body-secondary mb-2" id="userLimit">{{ users|length }} of {{ user_limit }} users</p>
+{% endif %}
+{% if limit_message %}
+<div class="alert alert-warning" role="status">{{ limit_message }} Nobody loses access: everyone can keep signing in.</div>
+{% endif %}
 
 {% set tf_on = feat.two_factor.enabled_user_ids() if feat.two_factor else [] %}
 {% set tf_policy_now = feat.two_factor.policy() if feat.two_factor else 'nobody' %}

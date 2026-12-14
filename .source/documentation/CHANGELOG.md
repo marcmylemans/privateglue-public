@@ -6,6 +6,44 @@ All notable changes to **PrivateGlue** will be documented in this file.
 
 ## Unreleased
 
+## v0.10.1 (2026-12-14)
+
+### Added
+- **Settings for a ready-made first start.** `PG_TWO_FACTOR_MIN=admins` makes two-factor
+  sign-in required for every admin and keeps it that way. `PG_BASE_URL` fills in the address
+  of your PrivateGlue for links in notifications. The `PG_MAIL_RELAY` settings set up the
+  email channel through a mail relay on the same private network. All are off unless you set
+  them. See Configuration in the user guide.
+- **Restore a backup in a running install.** Under System & backups, click Restore next to a
+  backup or upload a zip. PrivateGlue checks the backup first (its encryption key must open
+  its stored passwords), shows what it holds and asks for your password before it replaces
+  anything. It keeps a copy of the current state as a `before-restore` backup, then restarts
+  and signs everyone out. Backups from a hosted PrivateGlue instance restore the same way.
+- **Optional cap on accounts.** The new setting `PG_MAX_USERS` limits how many accounts an
+  install may have, read-only ones included. Under Users you see "3 of 5 users", and Add user
+  goes away at the limit. Nobody loses access when there are already more accounts. Not set
+  means no limit, as before.
+
+### Good to know when updating
+- Nothing to do by hand.
+- Restoring now accepts backups up to 2048 MB (it was 5 MB on the setup screen). The limit is
+  the new optional setting `PG_RESTORE_MAX_MB`. Requests may now take up to 5 minutes before
+  the server gives up, so a large upload is not cut off.
+
+### Documentation
+- **New guide page: Install on DigitalOcean.** From an empty account to PrivateGlue on a droplet
+  with a cloud firewall, SSH key sign-in with root and password login switched off, HTTPS through
+  Caddy, a note on blocked mail ports and backups.
+
+### Fixed
+- **`NOTIFICATION_TARGETS=public` can no longer be tricked by a changing DNS answer.** It used
+  to check a webhook, ntfy or mail server name and then connect, which looked the name up a
+  second time. A name that answered with a public address first and an internal one next got
+  through. Now the address each connection actually reaches is checked too, and the
+  connection is closed before anything is sent if it is internal. With this setting,
+  notifications no longer go through `HTTP_PROXY`/`HTTPS_PROXY`.
+- **The setup screen restores the newest backup** in the backups folder, not a random one.
+
 ## v0.10.0 (2026-12-14)
 
 ### Added

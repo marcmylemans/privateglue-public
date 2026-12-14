@@ -76,9 +76,10 @@ These are not fixed in the app today. They matter most when you run it for other
 - **What an AI agent reads leaves the server** and goes to the company that runs that AI
   tool. An agent can be misled by text in a note or a device field (prompt injection). The
   app reduces that risk and cannot remove it.
-- **`NOTIFICATION_TARGETS=public` checks an address and then connects in two steps.** A
-  hostile DNS server could answer differently in between. Add a network rule on a shared
-  server and do not rely on this setting alone.
+- **`NOTIFICATION_TARGETS=public` is a check inside the app.** It checks the name and then
+  the address each connection really reaches, so a DNS server that changes its answer in
+  between is caught. On a shared server, still add a network rule that keeps the container
+  out of the host's own network: a second layer costs little.
 - **A lone admin who loses both phone and recovery codes cannot be reset from inside the
   app.** Keep a second admin account.
 - **One environment per install.** There are no separate customers or teams inside one

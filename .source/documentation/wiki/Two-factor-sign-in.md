@@ -37,7 +37,7 @@ In your profile, **Turn off** asks for your password and a code. A recovery code
 
 ### Require it
 
-Under **Users**, the **Two-factor sign-in** panel sets who must use it: nobody, administrators or everyone. The table shows who has it on.
+Under **Users**, the **Two-factor sign-in** panel sets who must use it: nobody, administrators or everyone. The table shows who has it on. When the server sets `PG_TWO_FACTOR_MIN` (see [Configuration](Configuration)), the choices below that level are not shown.
 
 Requiring it never locks anyone out. People it applies to can still sign in with their password, and are sent to the set-up page until they have finished it.
 

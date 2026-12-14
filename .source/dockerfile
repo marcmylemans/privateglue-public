@@ -48,4 +48,6 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 # The access log hides one-time tokens in /setup/ links (backend/utils/access_log.py).
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--access-logfile", "-", "--error-logfile", "-", "--logger-class", "backend.utils.access_log.RedactingLogger", "backend.app:app"]
+# --timeout 300: a worker may take up to 5 minutes for one request, so uploading a large
+# backup to restore it over a slow connection is not cut off after the default 30 seconds.
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "300", "--access-logfile", "-", "--error-logfile", "-", "--logger-class", "backend.utils.access_log.RedactingLogger", "backend.app:app"]

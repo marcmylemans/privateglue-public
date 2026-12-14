@@ -13,7 +13,7 @@ from flask_login import current_user, logout_user
 from markupsafe import Markup
 
 from backend.extensions import db
-from backend.utils import totp
+from backend.utils import hosted_defaults, totp
 from backend.utils.encryption import fernet
 from backend.utils.security import is_safe_redirect_target
 
@@ -68,14 +68,33 @@ def is_demo_user(user):
     return getattr(user, "username", None) == DEMO_USERNAME
 
 
-def policy():
+def stored_policy():
+    """The policy as saved by an admin, without the hosted floor."""
     row = db.session.get(TwoFactorSetting, 1)
     return row.policy if row is not None and row.policy in POLICIES else "nobody"
+
+
+def policy_floor():
+    """The lowest policy allowed here (hosted instances: PG_TWO_FACTOR_MIN), or None."""
+    return hosted_defaults.two_factor_floor()
+
+
+def policy():
+    return hosted_defaults.stricter(stored_policy(), policy_floor())
+
+
+def allowed_policies():
+    floor = policy_floor()
+    if floor is None:
+        return POLICIES
+    return POLICIES[POLICIES.index(floor):]
 
 
 def set_policy(value):
     if value not in POLICIES:
         raise ValueError("Unknown policy.")
+    if value not in allowed_policies():
+        raise ValueError("This policy is below the minimum for this server.")
     row = db.session.get(TwoFactorSetting, 1)
     if row is None:
         row = TwoFactorSetting(id=1)

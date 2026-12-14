@@ -3,6 +3,7 @@
 **Set up**
 - [Installation](Installation)
 - [Install on Proxmox VE](Install-on-Proxmox)
+- [Install on DigitalOcean](Install-on-DigitalOcean)
 - [Configuration](Configuration)
 - [Updating](Updating)
 - [Backup and restore](Backup-and-restore)

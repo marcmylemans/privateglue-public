@@ -8,6 +8,7 @@ PrivateGlue is a self-hosted web app for documenting your IT environment: device
 |---|---|
 | Install PrivateGlue with Docker | [Installation](Installation) |
 | Install PrivateGlue on Proxmox VE, without Docker | [Install on Proxmox VE](Install-on-Proxmox) |
+| Install PrivateGlue on a DigitalOcean droplet, with HTTPS | [Install on DigitalOcean](Install-on-DigitalOcean) |
 | Change a setting (port, HTTPS, user id) | [Configuration](Configuration) |
 | Update to a newer version | [Updating](Updating) |
 | Back up or move my data | [Backup and restore](Backup-and-restore) |

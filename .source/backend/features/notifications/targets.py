@@ -78,3 +78,91 @@ def check_url(url):
     port = port or (443 if scheme == "https" else 80)
     check_host(parts.hostname, port)
     return scheme, parts.hostname, port
+
+
+# --- the address actually connected to -------------------------------------------------------
+#
+# check_url() and check_host() look the name up and refuse internal addresses, but the HTTP
+# and SMTP libraries then look the name up again to connect. A name whose answer changes
+# between the two lookups (DNS rebinding) would pass the check and still reach an internal
+# address. So in public mode the connection itself is checked too: right after the socket
+# connects, the address on the other end must be public, or the socket is closed.
+
+def check_peer(sock):
+    """Close and refuse a connected socket whose other end is not a public address."""
+    if not public_only():
+        return
+    try:
+        peer = sock.getpeername()[0]
+    except OSError:
+        peer = ""
+    if not is_public_address(peer):
+        try:
+            sock.close()
+        except OSError:
+            pass
+        raise TargetRefused("This server only sends to public internet addresses, and the "
+                            "address it connected to is an internal or private one.")
+
+
+def http_session():
+    """A requests session that checks every connection it opens with check_peer().
+
+    It ignores proxy settings from the environment: through a proxy the other end of the
+    socket is the proxy, so the check would say nothing about the real target."""
+    import requests
+    from requests.adapters import HTTPAdapter
+    from urllib3.connection import HTTPConnection, HTTPSConnection
+    from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+
+    class _CheckedHTTPConnection(HTTPConnection):
+        def _new_conn(self):
+            sock = super()._new_conn()
+            check_peer(sock)
+            return sock
+
+    class _CheckedHTTPSConnection(HTTPSConnection):
+        def _new_conn(self):
+            sock = super()._new_conn()
+            check_peer(sock)
+            return sock
+
+    class _CheckedHTTPPool(HTTPConnectionPool):
+        ConnectionCls = _CheckedHTTPConnection
+
+    class _CheckedHTTPSPool(HTTPSConnectionPool):
+        ConnectionCls = _CheckedHTTPSConnection
+
+    class _CheckedAdapter(HTTPAdapter):
+        def init_poolmanager(self, *args, **kwargs):
+            super().init_poolmanager(*args, **kwargs)
+            self.poolmanager.pool_classes_by_scheme = {"http": _CheckedHTTPPool,
+                                                       "https": _CheckedHTTPSPool}
+
+    session = requests.Session()
+    session.trust_env = False
+    adapter = _CheckedAdapter()
+    session.mount("http://", adapter)
+    session.mount("https://", adapter)
+    return session
+
+
+def _checked_smtp_classes():
+    import smtplib
+
+    class CheckedSMTP(smtplib.SMTP):
+        def _get_socket(self, host, port, timeout):
+            sock = super()._get_socket(host, port, timeout)
+            check_peer(sock)
+            return sock
+
+    class CheckedSMTP_SSL(smtplib.SMTP_SSL):
+        def _get_socket(self, host, port, timeout):
+            sock = super()._get_socket(host, port, timeout)
+            check_peer(sock)
+            return sock
+
+    return CheckedSMTP, CheckedSMTP_SSL
+
+
+CheckedSMTP, CheckedSMTP_SSL = _checked_smtp_classes()

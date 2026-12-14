@@ -1,0 +1,5 @@
+{% if feat.plan.enabled() %}
+<a class="nav-link{% if request.blueprint == 'plan' %} active{% endif %}" href="{{ url_for('plan.plan_page') }}"{% if request.blueprint == 'plan' %} aria-current="page"{% endif %}>
+  <i class="bi bi-credit-card" aria-hidden="true"></i><span>Plan</span>
+</a>
+{% endif %}

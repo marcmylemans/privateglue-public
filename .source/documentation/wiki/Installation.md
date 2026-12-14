@@ -2,6 +2,8 @@
 
 This page is the Docker install. On a Proxmox VE host you can also run PrivateGlue in its own container without Docker: see [Install on Proxmox VE](Install-on-Proxmox).
 
+Putting it on a rented server? [Install on DigitalOcean](Install-on-DigitalOcean) walks through a droplet with a firewall, HTTPS and backups.
+
 ## What you need
 
 - A machine with Docker and the Docker Compose plugin (`docker compose version` should print a version).

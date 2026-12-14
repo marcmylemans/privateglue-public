@@ -1,12 +1,16 @@
 from flask import Blueprint, send_file, flash, redirect, url_for, send_from_directory, request, render_template, current_app
-from flask_login import login_required, current_user, login_user
+from flask_login import login_required, current_user, login_user, logout_user
+from flask import session
 from backend.utils.rbac import admin_required
 from backend.models.users import User
 from backend.models.devices import Device
 from backend.models.credentials import Credential
 from backend.extensions import db
-from backend.utils.backup import extract_backup_zip, write_backup_zip
-from backend.utils import audit
+from backend.utils.backup import write_backup_zip
+from backend.utils import audit, user_limit
+from backend.utils import restore as restore_util
+from backend.utils.reboot import restart_app
+from backend.extensions import csrf, limiter
 from backend import features
 import os, sys
 import zipfile
@@ -56,12 +60,90 @@ def download_backup(filename):
     audit.record("backup.downloaded", detail=filename)
     return send_from_directory(backup_dir, filename, as_attachment=True)    
 
+RESTORE_PHRASE = "RESTORE"
+
+
+def _restore_blocked():
+    """Restore is not offered in demo mode: anyone can sign in there."""
+    if current_app.config.get("DEMO_MODE"):
+        flash("Restoring a backup is turned off in demo mode.", "warning")
+        return redirect(url_for("admin.about_page") + "#backups")
+    return None
+
+
+@admin_bp.route("/admin/restore/upload", methods=["POST"])
+@csrf.exempt  # checked inside save_upload(), after the larger upload limit is set
+@login_required
+@admin_required
+def upload_restore():
+    blocked = _restore_blocked()
+    if blocked:
+        return blocked
+    try:
+        name = restore_util.save_upload()
+    except restore_util.RestoreError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("admin.about_page") + "#backups")
+    try:
+        restore_util.inspect(os.path.join(paths.BACKUP_DIR, name))
+    except restore_util.RestoreError as exc:
+        # Do not keep a file that can never be restored in the backups list.
+        os.remove(os.path.join(paths.BACKUP_DIR, name))
+        flash(f"This backup cannot be restored. {exc}", "danger")
+        return redirect(url_for("admin.about_page") + "#backups")
+    return redirect(url_for("admin.restore_backup", filename=name))
+
+
+@admin_bp.route("/admin/restore/<filename>", methods=["GET", "POST"])
+@login_required
+@admin_required
+@limiter.limit("10 per hour", methods=["POST"])
+def restore_backup(filename):
+    """Show what a backup holds and, after the admin confirms, restore it."""
+    blocked = _restore_blocked()
+    if blocked:
+        return blocked
+    zip_path = restore_util.backup_path(filename)
+    if not zip_path:
+        flash("That backup is not in the backups folder.", "danger")
+        return redirect(url_for("admin.about_page") + "#backups")
+
+    if request.method == "POST":
+        if not current_user.check_password(request.form.get("password", "")):
+            flash("That is not your password. Nothing was restored.", "danger")
+            return redirect(url_for("admin.restore_backup", filename=filename))
+        if request.form.get("confirm", "").strip() != RESTORE_PHRASE:
+            flash(f"Type {RESTORE_PHRASE} to confirm. Nothing was restored.", "danger")
+            return redirect(url_for("admin.restore_backup", filename=filename))
+        username = current_user.username
+        try:
+            safety_name, _ = restore_util.restore(zip_path, username=username)
+        except restore_util.RestoreError as exc:
+            flash(f"Restore failed: {exc}", "danger")
+            return redirect(url_for("admin.restore_backup", filename=filename))
+        logout_user()
+        session.clear()
+        return render_template("auth/restore_done.html", restarting=restart_app(),
+                               safety_name=safety_name)
+
+    try:
+        summary = restore_util.inspect(zip_path)
+        problem = None
+    except restore_util.RestoreError as exc:
+        summary, problem = None, str(exc)
+    return render_template("admin/restore_confirm.html", filename=filename, summary=summary,
+                           problem=problem, phrase=RESTORE_PHRASE,
+                           max_mb=restore_util.max_upload_bytes() // (1024 * 1024))
+
+
 @admin_bp.route("/admin/users")
 @login_required
 @admin_required
 def list_users():
     users = User.query.order_by(User.username).all()
-    return render_template("admin/users.html", users=users)
+    count, limit, can_add = user_limit.status()
+    return render_template("admin/users.html", users=users, user_limit=limit, can_add=can_add,
+                           limit_message=None if can_add else user_limit.full_message(count, limit))
 
 @admin_bp.route("/admin/users/edit/<int:user_id>", methods=["GET", "POST"])
 @login_required
@@ -156,6 +238,11 @@ def reset_user_password(user_id):
 @login_required
 @admin_required
 def create_user():
+    count, limit, can_add = user_limit.status()
+    if not can_add:
+        # PG_MAX_USERS reached: nobody is removed, only adding is blocked.
+        flash(user_limit.full_message(count, limit), "warning")
+        return redirect(url_for("admin.list_users"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
@@ -217,4 +304,5 @@ def about_page():
                 backups.append({"name": name, "size": os.path.getsize(path), "mtime": os.path.getmtime(path)})
     backups.sort(key=lambda b: b["mtime"], reverse=True)
 
-    return render_template("admin/about.html", system_info=system_info, counts=counts, backups=backups)
+    return render_template("admin/about.html", system_info=system_info, counts=counts, backups=backups,
+                           restore_max_mb=restore_util.max_upload_bytes() // (1024 * 1024))

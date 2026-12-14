@@ -11,6 +11,8 @@ from backend.extensions import db, csrf, limiter
 from backend.models.devices import Device
 from backend.models.credentials import Credential
 from backend.utils.setup_users import initialize_default_users
+from backend.utils import hosted_defaults
+from backend.utils.restore import record_pending_audit
 from backend.utils.db_upgrade import check_and_upgrade_database, upgrade_feature_columns
 from backend.app_security import init_security
 from backend.utils import paths
@@ -90,6 +92,7 @@ with open(os.path.join(paths.DATA_DIR, ".init.lock"), "w") as _init_lock:
             upgrade_feature_columns()
             db.create_all()
             initialize_default_users()
+            hosted_defaults.apply()  # hosted instances only: does nothing without its settings
             # Every note has a fixed id in its meta file, and attachments and the activity
             # log point at notes by that id (older installs used the file name). Inside the
             # lock, so two workers never give the same note two different ids.
@@ -97,6 +100,7 @@ with open(os.path.join(paths.DATA_DIR, ".init.lock"), "w") as _init_lock:
             from backend.routes import notes as notes_routes
             note_index.ensure_ids(paths.NOTES_DIR)
             notes_routes.migrate_note_refs()
+            record_pending_audit()  # a restore just happened: log it in the restored database
     finally:
         fcntl.flock(_init_lock, fcntl.LOCK_UN)
 

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Plan · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+{{ ui.page_header('Plan', 'Your subscription and how many people can use this PrivateGlue.', icon='credit-card') }}
+
+{% if problem %}
+<div class="alert alert-warning d-flex gap-2" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>{{ problem }}</div></div>
+{% endif %}
+
+<section class="panel mb-3" aria-labelledby="planTitle">
+  <div class="panel-header"><h2 class="panel-title" id="planTitle"><i class="bi bi-credit-card" aria-hidden="true"></i> Subscription</h2></div>
+  <div class="panel-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-4">Plan</dt>
+      <dd class="col-sm-8">{{ info.get('plan') or 'Unknown' }}{% if status_label %} <span class="text-body-secondary">({{ status_label }})</span>{% endif %}</dd>
+      <dt class="col-sm-4">Users</dt>
+      <dd class="col-sm-8">{{ count }}{% if limit %} of {{ limit }}{% endif %}{% if limit and not can_add %} <span class="text-body-secondary">(full: change the plan to add more people)</span>{% endif %}</dd>
+      {% if info.get('renews_on') %}
+      {% set ended = info.get('status') in ('canceled', 'cancelled', 'incomplete_expired') %}
+      <dt class="col-sm-4">{{ 'Ended on' if ended else ('Ends on' if info.get('cancel_at_period_end') else 'Renews on') }}</dt>
+      <dd class="col-sm-8">{{ info.get('renews_on') }}</dd>
+      {% endif %}
+    </dl>
+  </div>
+  <form method="POST" action="{{ url_for('plan.manage') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary"{% if DEMO_MODE %} disabled{% endif %}><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Change plan or billing details</button>
+    </div>
+    <p class="form-text px-3 pb-3 mb-0">Opens the secure billing page of our payment provider. A bigger plan takes effect within a minute; this PrivateGlue restarts once, which takes a few seconds.</p>
+  </form>
+</section>
+{% endblock %}

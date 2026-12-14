@@ -54,9 +54,14 @@ class TwoFactor(Feature):
         return service.policy_applies(user, current)
 
     def policy_choices(self):
-        return [("nobody", "Nobody", "Each person chooses for themselves."),
-                ("admins", "Administrators", "Every admin account must use it."),
-                ("everyone", "Everyone", "Every account must use it.")]
+        choices = [("nobody", "Nobody", "Each person chooses for themselves."),
+                   ("admins", "Administrators", "Every admin account must use it."),
+                   ("everyone", "Everyone", "Every account must use it.")]
+        allowed = service.allowed_policies()
+        return [c for c in choices if c[0] in allowed]
+
+    def policy_floor(self):
+        return service.policy_floor()
 
 
 FEATURE = TwoFactor()

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Restore backup · {{ APP_NAME }}{% endblock %}
+{% block breadcrumb %}{{ ui.breadcrumbs([('System & backups', url_for('admin.about_page') ~ '#backups'), ('Restore', None)]) }}{% endblock %}
+
+{% block content %}
+<div class="narrow-page">
+{{ ui.page_header('Restore backup', filename, icon='arrow-counterclockwise') }}
+
+{% if problem %}
+<div class="alert alert-danger" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i>
+  <div><strong>This backup cannot be restored.</strong> {{ problem }}</div>
+</div>
+<a href="{{ url_for('admin.about_page') }}#backups" class="btn btn-outline-secondary">Back to backups</a>
+{% else %}
+<section class="panel mb-3" aria-labelledby="holdsTitle">
+  <div class="panel-header"><h2 class="panel-title" id="holdsTitle"><i class="bi bi-archive" aria-hidden="true"></i> What this backup holds</h2></div>
+  <div class="panel-body">
+    <dl class="facts" style="grid-template-columns: 1fr">
+      <div class="fact d-flex justify-content-between gap-3 border-bottom pb-2">
+        <dt class="m-0">Made on</dt><dd class="text-end mono">{{ summary.created.strftime('%Y-%m-%d %H:%M') }}</dd>
+      </div>
+      {% for label, value in summary.counts.items() %}
+      <div class="fact d-flex justify-content-between gap-3 border-bottom pb-2">
+        <dt class="m-0">{{ label }}</dt><dd class="text-end">{{ value }}</dd>
+      </div>
+      {% endfor %}
+    </dl>
+    <p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-check-circle" aria-hidden="true"></i> Checked: the database opens and the encryption key in the backup reads its stored passwords.</p>
+  </div>
+</section>
+
+<div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+  <div>
+    <strong>This replaces everything in {{ APP_NAME }}</strong> with the backup: accounts, devices, credentials, settings, the activity log, the encryption key, notes and attached files.
+    A backup of the current state is made first and kept under System &amp; backups.
+    Everyone is signed out, and you sign in again with an account from the backup.
+  </div>
+</div>
+
+<form method="POST" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-section">
+    <div class="mb-3">
+      <label for="password" class="form-label">Your password</label>
+      <input type="password" name="password" id="password" class="form-control" required autocomplete="current-password" autofocus>
+    </div>
+    <div>
+      <label for="confirm" class="form-label">Type <span class="mono">{{ phrase }}</span> to confirm</label>
+      <input type="text" name="confirm" id="confirm" class="form-control" required autocomplete="off" pattern="{{ phrase }}" aria-describedby="confirmHelp">
+      <div id="confirmHelp" class="form-text">The app restarts after the restore, which takes a few seconds.</div>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-danger"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Restore this backup</button>
+    <a href="{{ url_for('admin.about_page') }}#backups" class="btn btn-outline-secondary">Cancel</a>
+  </div>
+</form>
+{% endif %}
+</div>
+{% endblock %}

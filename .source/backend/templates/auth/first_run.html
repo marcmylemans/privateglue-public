@@ -20,7 +20,7 @@
         data-confirm="The detected backup will be restored into this instance." data-confirm-title="Restore backup?" data-confirm-ok="Restore">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="alert alert-info mb-2"><i class="bi bi-archive" aria-hidden="true"></i>
-      <div>A backup archive was found in the backups folder{% if backups %}: <span class="mono">{{ backups[0] }}</span>{% endif %}.</div>
+      <div>A backup archive was found in the backups folder: <span class="mono">{{ newest }}</span>.</div>
     </div>
     <button type="submit" name="action" value="restore" class="btn btn-outline-primary w-100"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Restore detected backup</button>
   </form>
@@ -33,7 +33,7 @@
       <input type="file" id="backup_file" name="backup_file" class="form-control" accept=".zip" required aria-describedby="backupHelp">
       <button type="submit" name="action" value="upload_restore" class="btn btn-outline-secondary"><i class="bi bi-upload" aria-hidden="true"></i> Restore</button>
     </div>
-    <div id="backupHelp" class="form-text">Created from <em>Create backup</em> in the account menu of an existing install. Max 5 MB.</div>
+    <div id="backupHelp" class="form-text">Made with <em>Create backup</em> under System &amp; backups of another install, self-hosted or hosted. Up to {{ max_mb }} MB.</div>
   </form>
 </div>
 {% endblock %}

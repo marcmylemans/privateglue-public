@@ -214,6 +214,9 @@ def save_policy():
     if value not in service.POLICIES:
         flash("Choose who must use two-factor sign-in.", "danger")
         return redirect(url_for("admin.list_users"))
+    if value not in service.allowed_policies():
+        flash("On this server two-factor sign-in is always required for administrators.", "danger")
+        return redirect(url_for("admin.list_users"))
     before = service.policy()
     service.set_policy(value)
     db.session.commit()

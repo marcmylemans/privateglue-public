@@ -11,6 +11,7 @@
     <div>Your data is back. {{ APP_NAME }} is restarting to load it, which takes a few seconds. The sign-in page opens by itself.</div>
   </div>
   <p class="text-body-secondary">Sign in with an account from the backup. Passwords are the ones from the old install.</p>
+  {% if safety_name %}<p class="text-body-secondary small">The data from before the restore is kept as <span class="mono">{{ safety_name }}</span> under System &amp; backups.</p>{% endif %}
   <a href="{{ url_for('auth.login') }}" class="btn btn-primary w-100 py-2">Go to sign-in</a>
   {% else %}
   <div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
@@ -19,6 +20,7 @@
   <p class="text-body-secondary mb-1">Docker: <code class="code-inline">docker compose restart</code></p>
   <p class="text-body-secondary">Proxmox install: <code class="code-inline">systemctl restart privateglue</code></p>
   <p class="text-body-secondary">Then sign in with an account from the backup.</p>
+  {% if safety_name %}<p class="text-body-secondary small">The data from before the restore is kept as <span class="mono">{{ safety_name }}</span> under System &amp; backups.</p>{% endif %}
   {% endif %}
 </div>
 {% endblock %}

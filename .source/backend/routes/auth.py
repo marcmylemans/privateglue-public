@@ -3,11 +3,12 @@ from flask_login import login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from backend.models.users import User
 from backend.forms.auth import LoginForm, RegistrationForm, ChangePasswordForm
-from backend.extensions import db, limiter
-from backend.utils.backup import extract_backup_zip
+from backend.extensions import db, limiter, csrf
+from backend.utils import restore as restore_util
+from flask_wtf.csrf import ValidationError, validate_csrf
+from werkzeug.exceptions import RequestEntityTooLarge
 from backend.utils.reboot import restart_app
 from backend.utils.security import is_safe_redirect_target
-from werkzeug.utils import secure_filename
 from sqlalchemy.exc import IntegrityError
 import os, sys, threading, time
 from backend.utils import paths
@@ -137,61 +138,67 @@ def check_username():
 
 def _restore_done():
     """After a restore the running workers still hold the old database and encryption key.
-    Restart them, and show a page that says so and moves on to the sign-in by itself."""
-    audit.record("backup.restored", username="first-run set-up")
+    Restart them, and show a page that says so and moves on to the sign-in by itself. The
+    restore itself is written to the restored activity log when the app starts again."""
     return render_template("auth/restore_done.html", restarting=restart_app())
 
 
+def _newest_backup(folder):
+    zips = [f for f in os.listdir(folder) if f.endswith(".zip")]
+    zips.sort(key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
+    return zips[0] if zips else None
+
+
 @auth_bp.route("/first-run", methods=["GET", "POST"])
+@csrf.exempt  # a backup upload is larger than the 5 MB the automatic check reads; checked below
 def first_run():
     user_exists = User.query.first() is not None
     backup_folder = paths.BACKUP_DIR
-    zip_files = [f for f in os.listdir(backup_folder) if f.endswith(".zip")]
-    zip_found = bool(zip_files)
+    newest = _newest_backup(backup_folder)
+    zip_found = bool(newest)
 
     if user_exists:
         return redirect(url_for("auth.login"))
 
     if request.method == "POST":
-        action = request.form.get("action")
+        request.max_content_length = restore_util.max_upload_bytes()
+        try:
+            action = request.form.get("action")
+        except RequestEntityTooLarge:
+            flash("This file is too large to restore. An administrator can raise PG_RESTORE_MAX_MB.", "danger")
+            return redirect(url_for("auth.first_run"))
+        if current_app.config.get("WTF_CSRF_ENABLED", True):
+            try:
+                validate_csrf(request.form.get("csrf_token"))
+            except ValidationError:
+                flash("The form expired. Please try again.", "danger")
+                return redirect(url_for("auth.first_run"))
 
         if action == "restore" and zip_found:
             try:
-                zip_path = os.path.join(backup_folder, zip_files[0])
-                ok, message = extract_backup_zip(zip_path)
-                if ok:
-                    return _restore_done()
-                flash(f"Restore failed: {message}", "danger")
-                return redirect(url_for("auth.first_run"))
-            except Exception as e:
-                flash(f"Restore failed: {str(e)}", "danger")
+                restore_util.restore(os.path.join(backup_folder, newest), username="first-run set-up",
+                                     safety_backup=False)
+                return _restore_done()
+            except restore_util.RestoreError as e:
+                flash(f"Restore failed: {e}", "danger")
                 return redirect(url_for("auth.first_run"))
 
         elif action == "upload_restore":
-            uploaded_file = request.files.get("backup_file")
-            if uploaded_file and uploaded_file.filename.endswith(".zip"):
-                os.makedirs(backup_folder, exist_ok=True)
-                # Never trust the uploaded name: "../../x.zip" would write outside the folder.
-                safe_name = secure_filename(uploaded_file.filename) or "uploaded-backup.zip"
-                save_path = os.path.join(backup_folder, safe_name)
-                uploaded_file.save(save_path)
-
-                try:
-                    ok, message = extract_backup_zip(save_path)
-                    if not ok:
-                        flash(f"Restore failed: {message}", "danger")
-                        return redirect(url_for("auth.first_run"))
-                    return _restore_done()
-
-                except Exception as e:
-                    flash(f"Restore failed: {str(e)}", "danger")
-            else:
-                flash("Invalid file. Please upload a valid .zip backup.", "danger")
+            try:
+                # Never trusts the uploaded name: save_upload() picks the file name itself.
+                name = restore_util.save_upload()
+                restore_util.restore(os.path.join(backup_folder, name), username="first-run set-up",
+                                     safety_backup=False)
+                return _restore_done()
+            except restore_util.RestoreError as e:
+                flash(f"Restore failed: {e}", "danger")
+                return redirect(url_for("auth.first_run"))
 
         elif action == "skip":
             return redirect(url_for("auth.register"))
 
-    return render_template("auth/first_run.html", zip_found=zip_found)
+    return render_template("auth/first_run.html", zip_found=zip_found, newest=newest,
+                           max_mb=restore_util.max_upload_bytes() // (1024 * 1024))
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
 @login_required

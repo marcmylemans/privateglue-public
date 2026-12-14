@@ -57,12 +57,22 @@
             <span class="item-meta">{{ b.mtime | timeago }} · {{ (b.size / 1024) | round(1) }} KB</span>
           </div>
           <a href="{{ url_for('admin.download_backup', filename=b.name) }}" class="btn btn-outline-secondary btn-sm" aria-label="Download {{ b.name }}"><i class="bi bi-download" aria-hidden="true"></i><span class="d-none d-sm-inline">Download</span></a>
+          <a href="{{ url_for('admin.restore_backup', filename=b.name) }}" class="btn btn-outline-secondary btn-sm" aria-label="Restore {{ b.name }}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-sm-inline">Restore</span></a>
         </li>
         {% endfor %}
       </ul>
       {% else %}
         {{ ui.empty_state('archive', 'No backups yet', 'A backup contains the database, the encryption key and all notes. Store it somewhere safe: it can decrypt your credentials.') }}
       {% endif %}
+      <form method="POST" action="{{ url_for('admin.upload_restore') }}" enctype="multipart/form-data" class="panel-body border-top">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="backup_file" class="form-label">Restore from a backup file</label>
+        <div class="input-group">
+          <input type="file" id="backup_file" name="backup_file" class="form-control" accept=".zip" required aria-describedby="restoreHelp">
+          <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-upload" aria-hidden="true"></i> Upload</button>
+        </div>
+        <div id="restoreHelp" class="form-text">A zip from Create backup, from this or another install (up to {{ restore_max_mb }} MB). You see what it holds and confirm before anything changes.</div>
+      </form>
       <div class="panel-footer small text-body-secondary"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> Backups include the encryption key. Keep them as safe as the credentials themselves.</div>
     </section>
   </div>

@@ -17,6 +17,8 @@ from urllib.parse import urlsplit
 
 import requests
 
+from backend.utils import hosted_defaults
+
 from . import targets
 from .targets import TargetRefused
 
@@ -167,6 +169,8 @@ def check_target(kind, settings):
     """Refuse an internal address when NOTIFICATION_TARGETS=public. Raises SendError."""
     try:
         if kind == "email":
+            if hosted_defaults.is_mail_relay(settings.get("host"), settings.get("port") or 25):
+                return  # the mail relay the operator set in PG_MAIL_RELAY
             targets.check_host(settings.get("host"), int(settings.get("port") or 25))
         elif kind == "ntfy":
             targets.check_url(settings.get("server"))
@@ -212,10 +216,14 @@ def build_email(settings, rendered):
     return msg
 
 
-def _smtp_connect(host, port, security, context):
+def _smtp_connect(host, port, security, context, checked=False):
+    """checked=True also refuses the connection when the address it reached is not public
+    (NOTIFICATION_TARGETS=public), which a name lookup check alone cannot promise."""
     if security == "ssl":
-        return smtplib.SMTP_SSL(host, port, timeout=SMTP_TIMEOUT, context=context)
-    return smtplib.SMTP(host, port, timeout=SMTP_TIMEOUT)
+        cls = targets.CheckedSMTP_SSL if checked else smtplib.SMTP_SSL
+        return cls(host, port, timeout=SMTP_TIMEOUT, context=context)
+    cls = targets.CheckedSMTP if checked else smtplib.SMTP
+    return cls(host, port, timeout=SMTP_TIMEOUT)
 
 
 def send_email(settings, secrets, rendered):
@@ -227,7 +235,8 @@ def send_email(settings, secrets, rendered):
     msg = build_email(settings, rendered)
     context = ssl.create_default_context()
     try:
-        smtp = _smtp_connect(host, port, security, context)
+        checked = targets.public_only() and not hosted_defaults.is_mail_relay(host, port)
+        smtp = _smtp_connect(host, port, security, context, checked=checked)
         try:
             smtp.ehlo()
             if security == "starttls":
@@ -241,6 +250,8 @@ def send_email(settings, secrets, rendered):
                 smtp.quit()
             except Exception:
                 smtp.close()
+    except TargetRefused as exc:
+        raise SendError(str(exc))
     except smtplib.SMTPAuthenticationError as exc:
         raise SendError("Sign-in refused: check the user name and password." + _server_said(exc))
     except smtplib.SMTPNotSupportedError:
@@ -271,7 +282,16 @@ def send_email(settings, secrets, rendered):
 
 def _post(url, body, headers, what):
     try:
-        resp = requests.post(url, data=body, headers=headers, timeout=HTTP_TIMEOUT, allow_redirects=False)
+        if targets.public_only():
+            # Also check the address each connection really reached (DNS rebinding).
+            with targets.http_session() as session:
+                resp = session.post(url, data=body, headers=headers, timeout=HTTP_TIMEOUT,
+                                    allow_redirects=False)
+        else:
+            resp = requests.post(url, data=body, headers=headers, timeout=HTTP_TIMEOUT,
+                                 allow_redirects=False)
+    except TargetRefused as exc:
+        raise SendError(str(exc))
     except requests.exceptions.SSLError:
         raise SendError(f"Certificate problem: the certificate of {what} could not be verified.")
     except requests.exceptions.Timeout:
