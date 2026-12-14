@@ -45,4 +45,6 @@ Tools such as Watchtower can pull new images for you. If you use one, make sure 
 1. Set `PRIVATEGLUE_TAG` to the older version in `.env`.
 2. `docker compose up -d`.
 
-An older version may not understand a database that a newer version has upgraded. If it does not start cleanly, restore the backup you made before updating into a fresh install of the older version.
+An older version may not understand data that a newer version has upgraded. It can even start normally and still miss things: after the update that added note folders, an older version does not show notes in folders or the attachments of any note. The changelog says under "Good to know when updating" when going back is not supported.
+
+In that case, restore a backup made before the update into a fresh install of the older version. The update that added note folders makes one for you, named `backup-<date>-before-note-folders.zip`. Changes made after the update are not in it.

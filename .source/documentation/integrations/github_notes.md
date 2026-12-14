@@ -14,9 +14,10 @@ It works with github.com and with GitHub Enterprise Server.
 GitHub, the direction you picked wins the next time that note changes on the winning side.
 Pick the side you edit on and stick to it.
 
-**Nothing is ever deleted**, on either side. A note you delete in PrivateGlue stays in the
+**Nothing is deleted**, on either side. A note you delete in PrivateGlue stays in the
 repository (and in its history); a file you delete on GitHub stays in PrivateGlue. Delete it
-on the other side by hand if you want it gone.
+on the other side by hand if you want it gone. The one exception is a note you move or
+rename: see [Folders and moves](#folders-and-moves).
 
 ## Create the access token
 
@@ -64,17 +65,24 @@ Test connection never writes anything.
 
 ## What is synced
 
-- **Notes**: every `.md` file at the top level of PrivateGlue's notes folder, as the same
-  file name in the repository folder.
+- **Notes**: every note, in the same folder in the repository folder as in PrivateGlue. A
+  note in `Clients/Acme` in PrivateGlue is `notes/Clients/Acme/firewall.md` on GitHub (with
+  the default folder setting `notes`), and the other way around for pull.
 - **Tags and device links**: PrivateGlue keeps them in a small file next to each note,
   `<note>.md.meta.json`, for example:
 
   ```json
   {
     "tags": ["network", "core"],
-    "device_ids": [3, 12]
+    "device_ids": [3, 12],
+    "id": "4f9c2a71e03b8d56"
   }
   ```
+
+  `id` is a fixed number PrivateGlue gives each note. It never changes, also not when the
+  note is renamed later, so keep it when you edit the file on GitHub. A note pulled without
+  an id keeps the one it already had, or gets a new one. After updating to the release that
+  added ids, the first push sends every `.meta.json` file once, because each one gained its id.
 
   With "Include tags and device links" on, that file is synced exactly like the note. One
   small file per note was chosen over one shared index file because it is how PrivateGlue
@@ -98,28 +106,51 @@ Test connection never writes anything.
 
 ### Pull
 
-- Only `.md` files at the top level of the repository folder are imported, with their
-  `.md.meta.json` file when the option is on. Subfolders are ignored: PrivateGlue notes are
-  one flat list, and folder names would not survive the file name rules below.
+- `.md` files in the repository folder and its subfolders are imported into the same
+  folders, with their `.md.meta.json` file when the option is on. Hidden folders such as
+  `.github` are left out.
 - A file is only downloaded when it differs from the local copy.
 - New files are created, changed files are overwritten, local notes that are not in the
   repository are kept.
 - With the folder setting empty, files such as the repository's `README.md` become notes too.
   Keep the notes in their own folder to avoid that.
 - Tags and device links from the repository are cleaned up the same way the note editor does
-  (empty tags dropped, device ids must be numbers).
+  (empty tags dropped, device ids must be numbers). If two notes arrive with the same id,
+  the first by name keeps it and the other gets a new one.
+
+## Folders and moves
+
+Folders are kept on both sides, up to four levels deep, like in PrivateGlue itself.
+
+A note keeps its id when you move or rename it, so the sync can tell a moved note from a new
+one:
+
+- **Push**: when you move or rename a note in PrivateGlue, the next push puts it in its new
+  place and removes the old copy from the repository. That happens only when the old copy is
+  still exactly what the last sync put there. If somebody changed it on GitHub in the
+  meantime, it is kept and the run history says so.
+- **Pull**: when a note is moved or renamed on GitHub (with its `.md.meta.json` file), the
+  next pull moves the note in PrivateGlue too, so its attachments and history stay with it.
+  That happens only when the note was not changed in PrivateGlue since the last sync.
+  Otherwise both are kept: the one from GitHub arrives as a new note and the run history
+  says so.
+
+PrivateGlue remembers what the last sync left in `data/github_notes_sync.json`. If that file
+is lost, or you change the repository, branch or folder setting, the next sync treats a move
+as a new note and keeps the old copy. Nothing is lost either way.
 
 ## What is skipped
 
 A skipped file does not stop the sync. It shows up as a line in the run history.
 
-- File names PrivateGlue would not accept itself: only letters, numbers, dashes,
-  underscores and dots, ending in `.md`. Spaces and accented letters are not allowed (the
-  note editor turns `My note` into `My_note.md`). Rename the file on GitHub and sync again.
+- File and folder names PrivateGlue would not accept itself: only letters, numbers, dashes,
+  underscores and dots, and `.md` at the end of a file name. Spaces and accented letters are
+  not allowed (the note editor turns `My note` into `My_note.md`). Rename the file or folder
+  and sync again.
+- Notes more than four folders deep.
 - Files larger than 1 MB.
 - Files that are not UTF-8 text.
-- Symlinks and submodules in the repository, and local files that point outside the notes
-  folder.
+- Symlinks and submodules in the repository. Symlinks in the notes folder are never pushed.
 
 ## When it fails
 
@@ -134,7 +165,8 @@ A skipped file does not stop the sync. It shows up as a line in the run history.
 
 ## Limits
 
-- One direction per sync, no merge, no deletes (see above).
+- One direction per sync, no merge, no deletes apart from the old copy of a moved note (see
+  above).
 - Notes only. Devices and credentials are never sent to GitHub.
 - The commit author is the GitHub account that owns the token.
 - A folder with more than 100,000 entries is not fully listed by GitHub; the run history then

@@ -145,15 +145,9 @@ def _item_links(rows):
     if ids("user"):
         alive["user"] = {str(i) for (i,) in db.session.query(User.id).filter(User.id.in_(ids("user")))}
     if wanted.get("note"):
-        from backend.routes.notes import get_note_path
-        found = set()
-        for name in wanted["note"]:
-            try:
-                if os.path.isfile(get_note_path(name)):
-                    found.add(name)
-            except Exception:
-                pass
-        alive["note"] = found
+        from backend.routes.notes import find_note, note_entries
+        entries = note_entries()
+        alive["note"] = {ref for ref in wanted["note"] if find_note(ref, entries) is not None}
     if wanted.get("integration"):
         from backend import integrations
         alive["integration"] = {k for k in wanted["integration"] if integrations.get(k) is not None}
@@ -162,7 +156,7 @@ def _item_links(rows):
         "credential": lambda i: url_for("credentials.view_credential", id=int(i)),
         "device": lambda i: url_for("devices.view_device", id=int(i)),
         "user": lambda i: url_for("admin.edit_user", user_id=int(i)),
-        "note": lambda i: url_for("notes.view_note", filename=i),
+        "note": lambda i: url_for("notes.view_note", ref=i),
         "integration": lambda i: url_for("integrations.configure", key=i),
     }
     links = {}

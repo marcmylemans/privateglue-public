@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% set active_nav = 'profile' %}
+{% block title %}New token for AI agents · {{ APP_NAME }}{% endblock %}
+{% block breadcrumb %}{{ ui.breadcrumbs([('Profile', url_for('auth.profile')), ('New token for AI agents', None)]) }}{% endblock %}
+
+{% block content %}
+<div class="narrow-page">
+{{ ui.page_header('New token for AI agents', 'An AI tool connects with this token and acts as you, read-only.', icon='robot') }}
+
+<form method="POST" action="{{ url_for('mcp.new_token') }}" class="panel" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="form-section">
+    {% if error %}<div class="alert alert-danger d-flex gap-2" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div>{{ error }}</div></div>{% endif %}
+    <div class="mb-3">
+      <label class="form-label" for="mcpName">Name</label>
+      <input type="text" name="name" id="mcpName" class="form-control" maxlength="80" required autocomplete="off"
+             value="{{ values.name or '' }}" placeholder="e.g. Laptop" aria-describedby="mcpNameHelp" {% if not error %}autofocus{% endif %}>
+      <div class="form-text" id="mcpNameHelp">Where you use it, so you can tell your tokens apart.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="mcpExpiry">Ends after</label>
+      {% set chosen = values.expiry or default_expiry %}
+      <select name="expiry" id="mcpExpiry" class="form-select">
+        {% for value, label, days in choices %}<option value="{{ value }}" {% if value == chosen %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" name="may_read_secrets" id="mcpSecrets" value="1"
+             {% if values.secrets and state.secrets_policy == 'switch' %}checked{% endif %}
+             {% if state.secrets_policy != 'switch' %}disabled{% endif %} aria-describedby="mcpSecretsHelp">
+      <label class="form-check-label" for="mcpSecrets">This token may read secrets</label>
+      <div class="form-text" id="mcpSecretsHelp">
+        {% if state.secrets_policy != 'switch' %}Not available: reading secrets through AI agents is turned off in this server's settings.
+        {% else %}Only of credentials someone marked "AI agents may read this"{% if not state.secrets_allowed %}, and only once an administrator allows it{% endif %}. A secret the agent reads leaves PrivateGlue.{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="form-section">
+    <p class="small text-body-secondary">Confirm it is you.</p>
+    <div class="{{ 'mb-3' if needs_code }}">
+      <label class="form-label" for="mcpPassword">Your password</label>
+      <div class="input-group">
+        <input type="password" name="password" id="mcpPassword" class="form-control" required autocomplete="current-password" {% if error %}autofocus{% endif %}>
+        <button type="button" class="btn btn-outline-secondary" data-pw-toggle="#mcpPassword" aria-label="Show password" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    {% if needs_code %}
+    <div>
+      <label class="form-label" for="mcpCode">Code from your authenticator app</label>
+      <input type="text" name="code" id="mcpCode" class="form-control mono" placeholder="000000" inputmode="numeric"
+             autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="40" required aria-describedby="mcpCodeHelp">
+      <div class="form-text" id="mcpCodeHelp">Phone not at hand? A recovery code works too.</div>
+    </div>
+    {% endif %}
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-key" aria-hidden="true"></i> Make token</button>
+    <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary">Cancel</a>
+  </div>
+</form>
+</div>
+{% endblock %}

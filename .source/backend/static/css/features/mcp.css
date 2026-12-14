@@ -1,0 +1,4 @@
+/* Access for AI agents: the list icon, and the read-only snippets on the new-token page. */
+.mcp-flag { color: var(--bs-tertiary-color); font-size: .85rem; line-height: 1; }
+.mcp-snippet { resize: none; white-space: pre; overflow-x: auto; }
+.mcp-snippet.mcp-wrap { white-space: pre-wrap; word-break: break-all; }

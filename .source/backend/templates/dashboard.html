@@ -43,25 +43,25 @@
   <div class="col-6 col-xl-3">
     <a class="stat-card" href="{{ url_for('devices.list_devices', clear=1) }}">
       <span class="stat-icon tone-brand"><i class="bi bi-hdd-network" aria-hidden="true"></i></span>
-      <span><span class="stat-value d-block">{{ device_count }}</span><span class="stat-label">Devices</span></span>
+      <span><span class="stat-value d-block">{{ device_count | thousands }}</span><span class="stat-label">Devices</span></span>
     </a>
   </div>
   <div class="col-6 col-xl-3">
     <a class="stat-card" href="{{ url_for('notes.list_notes', clear=1) }}">
       <span class="stat-icon tone-amber"><i class="bi bi-journal-text" aria-hidden="true"></i></span>
-      <span><span class="stat-value d-block">{{ note_count }}</span><span class="stat-label">Notes</span></span>
+      <span><span class="stat-value d-block">{{ note_count | thousands }}</span><span class="stat-label">Notes</span></span>
     </a>
   </div>
   <div class="col-6 col-xl-3">
     <a class="stat-card" href="{{ url_for('credentials.list_credentials') }}">
       <span class="stat-icon tone-green"><i class="bi bi-key" aria-hidden="true"></i></span>
-      <span><span class="stat-value d-block">{{ credential_count }}</span><span class="stat-label">Credentials</span></span>
+      <span><span class="stat-value d-block">{{ credential_count | thousands }}</span><span class="stat-label">Credentials</span></span>
     </a>
   </div>
   <div class="col-6 col-xl-3">
     <a class="stat-card" href="{{ url_for('devices.list_devices', clear=1) }}">
       <span class="stat-icon tone-sky"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
-      <span><span class="stat-value d-block">{{ location_count }}</span><span class="stat-label">Locations</span></span>
+      <span><span class="stat-value d-block">{{ location_count | thousands }}</span><span class="stat-label">Locations</span></span>
     </a>
   </div>
 </div>
@@ -108,7 +108,7 @@
             <a class="bar-row" href="{{ url_for('devices.list_devices', type=type_name if type_name != 'Other' else '') }}" aria-label="{{ type_name }}: {{ count }} devices">
               <span class="bar-label"><i class="bi bi-{{ type_name | device_icon }} text-body-secondary" aria-hidden="true"></i>{{ type_name | type_label }}</span>
               <span class="bar-track" aria-hidden="true"><span class="bar-fill d-block" style="width: {{ (count / max_count * 100) | round(0) }}%"></span></span>
-              <span class="bar-value">{{ count }}</span>
+              <span class="bar-value">{{ count | thousands }}</span>
             </a>
           {% endfor %}
         {% else %}
@@ -129,7 +129,7 @@
         {% for note in recent_notes %}
         <li>
           <span class="item-icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-          <a class="item-main item-link" href="{{ url_for('notes.view_note', filename=note.filename) }}">
+          <a class="item-main item-link" href="{{ url_for('notes.view_note', ref=note.id) }}">
             <span class="item-title">{{ note.filename | note_title }}</span>
             <span class="item-meta">Updated {{ note.mtime | timeago }}{% if note.devices %} · {{ note.devices | map(attribute='hostname') | join(', ') }}{% endif %}</span>
           </a>

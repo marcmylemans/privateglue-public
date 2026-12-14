@@ -10,7 +10,7 @@
     {{ ui.empty_state('search', 'What are you looking for?', 'Search by hostname, IP, MAC, OS, location, serial number, credential title or username, note title, tag or note text. Press / anywhere to jump to search.') }}
   </div>
 {% else %}
-  {{ ui.page_header('Results for “' ~ query ~ '”', (total ~ ' result' ~ ('' if total == 1 else 's')), icon='search') }}
+  {{ ui.page_header('Results for “' ~ query ~ '”', ((total | thousands) ~ ' result' ~ ('' if total == 1 else 's')), icon='search') }}
 
   {% if total == 0 %}
     <div class="panel">
@@ -25,8 +25,18 @@
     </div>
   {% endif %}
 
+  {% set groups = [] %}
+  {% if devices %}{% set groups = groups + [('search-devices', 'Devices', device_total)] %}{% endif %}
+  {% if notes %}{% set groups = groups + [('search-notes', 'Notes', note_total)] %}{% endif %}
+  {% if credentials %}{% set groups = groups + [('search-credentials', 'Credentials', credential_total)] %}{% endif %}
+  {% if groups | length > 1 %}
+  <nav class="chip-list search-jump" aria-label="Jump to a group of results">
+    {% for anchor, label, n in groups %}<a class="chip" href="#{{ anchor }}">{{ label }} <span class="count-pill">{{ n | thousands }}</span></a>{% endfor %}
+  </nav>
+  {% endif %}
+
   {% if devices %}
-  <h2 class="search-group-title"><i class="bi bi-hdd-network" aria-hidden="true"></i> Devices <span class="count-pill">{{ devices|length }}</span></h2>
+  <h2 class="search-group-title" id="search-devices"><i class="bi bi-hdd-network" aria-hidden="true"></i> Devices <span class="count-pill">{{ device_total | thousands }}</span></h2>
   <div class="panel">
     <ul class="item-list">
       {% for device in devices %}
@@ -41,29 +51,36 @@
       </li>
       {% endfor %}
     </ul>
+    {% if device_total > devices|length %}
+    <p class="search-more small text-body-secondary mb-0">Showing the first {{ devices|length }} of {{ device_total | thousands }} devices. <a href="{{ url_for('devices.list_devices', q=query, type='', location='') }}">Show them all in the device list</a></p>
+    {% endif %}
   </div>
   {% endif %}
 
   {% if notes %}
-  <h2 class="search-group-title"><i class="bi bi-journal-text" aria-hidden="true"></i> Notes <span class="count-pill">{{ notes|length }}</span></h2>
+  <h2 class="search-group-title" id="search-notes"><i class="bi bi-journal-text" aria-hidden="true"></i> Notes <span class="count-pill">{{ note_total | thousands }}</span></h2>
   <div class="panel">
     <ul class="item-list">
       {% for note in notes %}
       <li>
         <span class="item-icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-        <a class="item-main item-link" href="{{ url_for('notes.view_note', filename=note.filename) }}">
+        <a class="item-main item-link" href="{{ url_for('notes.view_note', ref=note.id) }}">
           <span class="item-title">{{ note.filename | note_title | highlight(query) }}</span>
+          {% if note.folder %}<span class="item-meta"><i class="bi bi-folder" aria-hidden="true"></i> {{ note.folder | replace('/', ' / ') }}</span>{% endif %}
           <span class="item-meta" style="white-space: normal">{{ note.snippet | highlight(query) }}</span>
         </a>
-        {% if note.tags %}<span class="chip-list d-none d-md-flex">{% for tag in note.tags[:3] %}<span class="chip chip-tag">#{{ tag | highlight(query) }}</span>{% endfor %}</span>{% endif %}
+        {% if note.tags %}<span class="chip-list d-none d-md-flex">{% for tag in note.tags[:3] %}<span class="chip chip-tag{% if query | lower in tag | lower %} chip-match{% endif %}">#{{ tag }}</span>{% endfor %}</span>{% endif %}
       </li>
       {% endfor %}
     </ul>
+    {% if note_total > notes|length %}
+    <p class="search-more small text-body-secondary mb-0">Showing the first {{ notes|length }} of {{ note_total | thousands }} notes. Add a word to your search to narrow it down.</p>
+    {% endif %}
   </div>
   {% endif %}
 
   {% if credentials %}
-  <h2 class="search-group-title"><i class="bi bi-key" aria-hidden="true"></i> Credentials <span class="count-pill">{{ credentials|length }}</span></h2>
+  <h2 class="search-group-title" id="search-credentials"><i class="bi bi-key" aria-hidden="true"></i> Credentials <span class="count-pill">{{ credential_total | thousands }}</span></h2>
   <div class="panel">
     <ul class="item-list">
       {% for cred in credentials %}
@@ -76,6 +93,9 @@
       </li>
       {% endfor %}
     </ul>
+    {% if credential_total > credentials|length %}
+    <p class="search-more small text-body-secondary mb-0">Showing the first {{ credentials|length }} of {{ credential_total | thousands }} credentials. <a href="{{ url_for('credentials.list_credentials', q=query) }}">Show them all in the credential list</a></p>
+    {% endif %}
   </div>
   {% endif %}
 {% endif %}

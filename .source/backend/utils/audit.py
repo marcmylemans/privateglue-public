@@ -12,7 +12,7 @@ Action names are "<thing>.<what happened>" in the past tense:
     credential.viewed  credential.created  credential.updated  credential.deleted
     credential.password_copied  credential.password_shown   (sent by the browser)
     device.created  device.updated  device.deleted
-    note.created  note.updated  note.deleted
+    note.created  note.updated  note.moved  note.deleted
     auth.signed_in  auth.sign_in_failed  auth.signed_out  auth.password_changed
     user.created  user.updated  user.deleted  user.password_reset
     backup.created  backup.downloaded  backup.restored
@@ -37,7 +37,7 @@ def record(action, target_type=None, target_id=None, label=None, detail=None, us
 
     action       what happened, see the list above
     target_type  "credential", "device", "note", "user", "integration" or None
-    target_id    its id (a note uses its file name)
+    target_id    its id (a note uses its fixed id from its .meta.json)
     label        its name for people at the time, kept because the thing may be deleted later
     detail       one short plain sentence with extra context, or None
     username     who did it; defaults to the signed-in user

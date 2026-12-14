@@ -1,0 +1,4 @@
+/* Notifications page. The aside holds a long list, so it scrolls with the page. */
+.pg-notifications .with-aside > aside { position: static; }
+.pg-notifications .notifications-time { max-width: 10rem; }
+.pg-notifications .notifications-error { overflow-wrap: anywhere; }

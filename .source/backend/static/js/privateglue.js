@@ -198,19 +198,66 @@
     update();
   }
 
-  function bindChecklist(input) {
-    var list = $(input.getAttribute('data-checklist-filter'));
-    if (!list) return;
-    var items = $all('.checklist-item', list), empty = $('.checklist-empty', list), count = $('.checklist-count', list);
-    function refreshCount() { var n = $all('input:checked', list).length; if (count) count.textContent = n ? n + ' selected' : ''; }
-    input.addEventListener('input', function () {
-      var q = input.value.trim().toLowerCase(), shown = 0;
-      items.forEach(function (it) { var hit = !q || it.getAttribute('data-filter-text').toLowerCase().indexOf(q) !== -1; it.hidden = !hit; if (hit) shown++; });
-      if (empty) empty.hidden = shown !== 0 || !items.length;
+  /* ---------------- Device picker (credential and note forms) ----------------
+     The linked devices come ticked from the server. The search box asks /devices/lookup
+     and lists matches as tick boxes; with nothing typed, the first devices by name. A ticked
+     match stays when you search again, an unticked one makes way for the new matches. */
+  function bindDevicePicker(box) {
+    var url = box.getAttribute('data-device-picker'), name = box.getAttribute('data-picker-name') || 'devices';
+    var input = $('input[type="search"]', box), items = $('.checklist-items', box);
+    var status = $('.picker-status', box), none = $('.picker-none', box), count = $('.checklist-count', box);
+    var form = box.closest('form'), hintList = form ? $('[data-address-hints]', form) : null;
+    var timer = null, asked = 0;
+    function refreshCount() { var n = $all('input:checked', box).length; count.textContent = n ? n + ' selected' : ''; }
+    function present(id) { return !!items.querySelector('[data-device-id="' + id + '"]'); }
+    function addHints(d) {
+      if (!hintList || !d.addresses) return;
+      d.addresses.forEach(function (v) {
+        if (hintList.querySelector('li[data-device="' + d.id + '"][data-value="' + CSS.escape(v) + '"]')) return;
+        var li = document.createElement('li'); li.setAttribute('data-device', d.id); li.setAttribute('data-value', v); hintList.appendChild(li);
+      });
+    }
+    function row(d) {
+      var label = document.createElement('label'); label.className = 'checklist-item picker-result'; label.setAttribute('data-device-id', d.id);
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.name = name; cb.value = d.id;
+      var icon = document.createElement('i'); icon.className = 'bi bi-' + (d.icon || 'box') + ' text-body-secondary'; icon.setAttribute('aria-hidden', 'true');
+      var host = document.createElement('span'); host.className = 'flex-grow-1'; host.textContent = d.hostname;
+      label.appendChild(cb); label.appendChild(icon); label.appendChild(host);
+      if (d.ip) { var ip = document.createElement('span'); ip.className = 'mono small text-body-secondary'; ip.textContent = d.ip; label.appendChild(ip); }
+      return label;
+    }
+    function show(q, data) {
+      $all('.picker-result', items).forEach(function (r) {
+        if ($('input', r).checked) r.classList.remove('picker-result'); else r.remove();
+      });
+      var added = 0;
+      data.devices.forEach(function (d) {
+        addHints(d);
+        if (present(d.id)) return;
+        items.insertBefore(row(d), status); added++;
+      });
+      none.hidden = !(q === '' && data.devices.length === 0);
+      if (q === '' && data.devices.length === 0) status.textContent = '';
+      else if (data.devices.length === 0) status.textContent = 'No devices match "' + q + '".';
+      else if (data.more) status.textContent = 'Showing the first ' + data.devices.length + (q ? ' matches' : ' devices') + '. Type to narrow down.';
+      else status.textContent = '';
+      status.hidden = status.textContent === '';
+    }
+    function search() {
+      var q = input.value.trim(), mine = ++asked;
+      fetch(url + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) { if (mine === asked) show(q, data); })
+        .catch(function () { if (mine === asked) { status.hidden = false; status.textContent = 'Could not search devices. Reload the page and try again.'; } });
+    }
+    input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 200); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); search(); }
+      if (e.key === 'Escape' && input.value) { e.preventDefault(); input.value = ''; search(); }
     });
-    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
-    list.addEventListener('change', refreshCount);
+    box.addEventListener('change', refreshCount);
     refreshCount();
+    search();
   }
 
   /* ---------------- Clickable rows ---------------- */
@@ -329,6 +376,85 @@
     }
   }
 
+  /* ---------------- Tags fields ---------------- */
+  /* The "+ tag" suggestions under a Tags field (notes, and credentials when the tags feature
+     is on). Clicking one adds it. With many tags (an MSP with one per client) the page only
+     shows a few and sends the full list as JSON (data-tags-known); while you type after the
+     last comma the chips are swapped for the tags that match, those that start with the text
+     first. Lives here, not in features/tags.js, because notes have tags even with that
+     feature turned off. */
+  (function () {
+    'use strict';
+    var SHOWN = 12;
+    function bind(input) {
+      var section = input.closest('[data-tags-section], .form-section') || document;
+      var box = section.querySelector('[data-tags-suggestions]');
+      if (!box) return;
+      var knownEl = section.querySelector('[data-tags-known]');
+      var known = null;
+      if (knownEl) { try { known = JSON.parse(knownEl.textContent); } catch (e) { known = null; } }
+      var initial = Array.prototype.map.call(box.querySelectorAll('[data-tags-add]'), function (b) { return b.getAttribute('data-tags-add'); });
+      var knownLow = (known || []).map(function (t) { return t.toLowerCase(); });
+
+      function parts() { return input.value.split(','); }
+      function current() { return parts().map(function (t) { return t.trim().toLowerCase(); }).filter(Boolean); }
+      function typing() { var p = parts(); return p[p.length - 1].trim().toLowerCase(); }
+      // The word being typed is a whole tag that already exists: treat it as done.
+      function complete() { var t = typing(); return !!t && knownLow.indexOf(t) !== -1; }
+
+      function render(names, searching) {
+        box.textContent = '';
+        names.forEach(function (name) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'chip chip-tag';
+          b.setAttribute('data-tags-add', name);
+          b.setAttribute('aria-label', 'Add tag ' + name);
+          b.textContent = '+ ' + name;
+          box.appendChild(b);
+        });
+        if (!names.length && searching) {
+          var none = document.createElement('span');
+          none.className = 'small text-body-secondary';
+          none.textContent = 'No tag matches yet. A new one is made when you save.';
+          box.appendChild(none);
+        }
+      }
+      function sync() {
+        var have = current(), text = typing();
+        var finished = input.value.trim().slice(-1) === ',' || !text;
+        var names = [];
+        if (known && !finished) {
+          var start = [], inside = [];
+          known.forEach(function (t) {
+            var low = t.toLowerCase();
+            if (low === text || have.indexOf(low) !== -1) return;
+            if (low.indexOf(text) === 0) start.push(t); else if (low.indexOf(text) !== -1) inside.push(t);
+          });
+          names = start.concat(inside).slice(0, SHOWN);
+          if (names.length || !complete()) { render(names, true); return; }
+        }
+        render(initial.filter(function (t) { return have.indexOf(t.toLowerCase()) === -1; }), false);
+      }
+      box.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-tags-add]');
+        if (!btn) return;
+        var p = parts();
+        // Replace the half-typed last tag with the one picked, or add it after the others.
+        if (known && p[p.length - 1].trim() && !complete()) p.pop();
+        var tags = p.map(function (t) { return t.trim(); }).filter(Boolean);
+        tags.push(btn.getAttribute('data-tags-add'));
+        input.value = tags.join(', ') + ', ';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      });
+      input.addEventListener('input', sync);
+      sync();
+    }
+    function init() { document.querySelectorAll('[data-tags-input]').forEach(bind); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+  })();
+
   /* ---------------- Init ---------------- */
   document.addEventListener('DOMContentLoaded', function () {
     applyTheme(themePref());
@@ -397,12 +523,18 @@
     $all('[data-username-check]').forEach(bindUsernameCheck);
     $all('[data-filter-target]').forEach(bindListFilter);
     $all('table[data-sortable]').forEach(bindSortable);
-    $all('[data-checklist-filter]').forEach(bindChecklist);
+    $all('[data-device-picker]').forEach(bindDevicePicker);
     $all('textarea[data-preview]').forEach(bindEditor);
     $all('.markdown-body').forEach(enhanceMarkdown);
 
     // Auto-submit filter selects
     $all('select[data-autosubmit]').forEach(function (s) { s.addEventListener('change', function () { s.form.requestSubmit ? s.form.requestSubmit() : s.form.submit(); }); });
+    // A type-to-find filter (input with a datalist) applies when a suggestion is picked or the
+    // box is emptied; Enter submits the form as usual.
+    $all('input[data-autosubmit]').forEach(function (inp) {
+      var start = inp.value;
+      inp.addEventListener('change', function () { if (inp.value !== start) { inp.form.requestSubmit ? inp.form.requestSubmit() : inp.form.submit(); } });
+    });
 
     // Prevent double submits: disable the clicked submit button after the form submits.
     document.addEventListener('submit', function (e) {

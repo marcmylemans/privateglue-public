@@ -124,7 +124,7 @@
         {% for note in linked_notes %}
         <li>
           <span class="item-icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-          <a class="item-main item-link" href="{{ url_for('notes.view_note', filename=note) }}"><span class="item-title">{{ note | note_title }}</span></a>
+          <a class="item-main item-link" href="{{ url_for('notes.view_note', ref=note.id) }}"><span class="item-title">{{ note.title }}</span>{% if note.folder %}<span class="item-meta">{{ note.folder | replace('/', ' / ') }}</span>{% endif %}</a>
         </li>
         {% endfor %}
       </ul>

@@ -3,7 +3,14 @@
 {% block title %}Devices · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{% call ui.page_header('Devices', 'Hardware, VMs and network gear in your environment.', count=devices|length) %}
+{% macro sort_link(label, key) -%}
+{%- set active = sort == key -%}
+<a class="sort-link" href="{{ page_url(sort=None if key == 'hostname' else key, dir='desc' if active and not descending else None) }}">{{ label }}
+<i class="bi {{ ('bi-arrow-down' if descending else 'bi-arrow-up') if active else 'bi-arrow-down-up' }}" aria-hidden="true"></i>
+{%- if active %}<span class="visually-hidden">, sorted {{ 'descending' if descending else 'ascending' }}</span>{% endif %}</a>
+{%- endmacro %}
+{% macro sort_attr(key) -%}{% if sort == key %}aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}{%- endmacro %}
+{% call ui.page_header('Devices', 'Hardware, VMs and network gear in your environment.', count=pager.total) %}
   {% if can_edit %}
     <div class="dropdown">
       <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -31,12 +38,16 @@
   </div>
 {% endif %}
 
-<form method="GET" action="{{ url_for('devices.list_devices') }}" class="toolbar" role="search" aria-label="Filter devices">
+{% if has_any %}
+<form method="GET" action="{{ url_for('devices.list_devices') }}" class="toolbar" role="search" aria-label="Search and filter devices">
+  {% if sort != 'hostname' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+  {% if descending %}<input type="hidden" name="dir" value="desc">{% endif %}
+  {% if pager.per_page != 50 %}<input type="hidden" name="per_page" value="{{ pager.per_page }}">{% endif %}
   <div class="search-field">
     <i class="bi bi-search" aria-hidden="true"></i>
-    <label for="deviceFilter" class="visually-hidden">Filter by name, IP, OS or location</label>
-    <input type="search" id="deviceFilter" class="form-control" placeholder="Filter by name, IP, OS, location…"
-           data-filter-target="#deviceTable" data-filter-count="#deviceCount" data-filter-noun="devices" autocomplete="off">
+    <label for="deviceSearch" class="visually-hidden">Search by name, IP, MAC, OS, type or location</label>
+    <input type="search" id="deviceSearch" name="q" value="{{ search }}" class="form-control" placeholder="Search name, IP, OS, location…"
+           autocomplete="off" maxlength="200">
   </div>
   <label for="type" class="visually-hidden">Type</label>
   <select name="type" id="type" class="form-select" data-autosubmit>
@@ -46,18 +57,30 @@
     {% endfor %}
   </select>
   <label for="location" class="visually-hidden">Location</label>
+  {% if all_locations | length > location_select_max %}
+  {# An MSP has a location per client (hundreds): a dropdown that long is unusable, so you
+     type and pick instead. Enter or picking a suggestion applies it; empty shows all. #}
+  <div class="search-field location-field">
+    <i class="bi bi-geo-alt" aria-hidden="true"></i>
+    <input type="search" name="location" id="location" class="form-control" value="{{ filter_location or '' }}"
+           list="locationList" placeholder="Any location" autocomplete="off" maxlength="100" data-autosubmit>
+  </div>
+  <datalist id="locationList">{% for location in all_locations %}<option value="{{ location }}">{% endfor %}</datalist>
+  {% else %}
   <select name="location" id="location" class="form-select" data-autosubmit>
     <option value="">All locations</option>
     {% for location in all_locations %}
       <option value="{{ location }}" {% if filter_location == location %}selected{% endif %}>{{ location }}</option>
     {% endfor %}
   </select>
+  {% endif %}
   <noscript><button type="submit" class="btn btn-outline-secondary">Apply</button></noscript>
-  {% if filter_type or filter_location %}
+  {% if filter_type or filter_location or search %}
     <a href="{{ url_for('devices.list_devices', clear=1) }}" class="btn btn-ghost"><i class="bi bi-x-lg" aria-hidden="true"></i> Clear filters</a>
   {% endif %}
-  <span class="result-count" id="deviceCount" aria-live="polite">{{ devices|length }} devices</span>
+  <span class="result-count" id="deviceCount" aria-live="polite">{{ pager.total | thousands }} device{{ 's' if pager.total != 1 }}{% if search %} match "{{ search }}"{% endif %}</span>
 </form>
+{% endif %}
 
 {% if devices %}
 {% if is_admin %}
@@ -71,24 +94,23 @@
 {% endif %}
 <div class="table-panel">
   <div class="table-responsive">
-    <table class="table pg-table table-hover" id="deviceTable" data-sortable>
+    <table class="table pg-table table-hover" id="deviceTable">
       <thead>
         <tr>
           {% if is_admin %}<th scope="col" class="select-col"><input type="checkbox" class="form-check-input" id="bulkAll" aria-label="Select all devices shown"></th>{% endif %}
-          <th scope="col" data-sort>Hostname</th>
-          <th scope="col" data-sort>IP address</th>
-          <th scope="col" class="d-none d-md-table-cell" data-sort>Type</th>
-          <th scope="col" class="d-none d-lg-table-cell" data-sort>Operating system</th>
-          <th scope="col" class="d-none d-md-table-cell" data-sort>Location</th>
+          <th scope="col" {{ sort_attr('hostname') }}>{{ sort_link('Hostname', 'hostname') }}</th>
+          <th scope="col" {{ sort_attr('ip') }}>{{ sort_link('IP address', 'ip') }}</th>
+          <th scope="col" class="d-none d-md-table-cell" {{ sort_attr('type') }}>{{ sort_link('Type', 'type') }}</th>
+          <th scope="col" class="d-none d-lg-table-cell" {{ sort_attr('os') }}>{{ sort_link('Operating system', 'os') }}</th>
+          <th scope="col" class="d-none d-md-table-cell" {{ sort_attr('location') }}>{{ sort_link('Location', 'location') }}</th>
           <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
         </tr>
       </thead>
       <tbody>
         {% for device in devices %}
-          <tr data-href="{{ url_for('devices.view_device', id=device.id) }}"
-              data-filter-text="{{ device.hostname }} {{ device.ip_address or '' }} {{ device.mac_address or '' }} {{ device.device_type or '' }} {{ device.operating_system or '' }} {{ device.os_version or '' }} {{ device.location or '' }}">
+          <tr data-href="{{ url_for('devices.view_device', id=device.id) }}">
             {% if is_admin %}<td class="select-col"><input type="checkbox" class="form-check-input bulk-box" name="ids" value="{{ device.id }}" form="bulkForm" aria-label="Select {{ device.hostname }}"></td>{% endif %}
-            <td data-sort-value="{{ device.hostname }}">
+            <td>
               <div class="d-flex align-items-center gap-2">
                 <span class="item-icon" title="{{ device.device_type or 'Unknown type' }}"><i class="bi bi-{{ device.device_type | device_icon }}" aria-hidden="true"></i></span>
                 <div class="min-w-0">
@@ -97,7 +119,7 @@
                 </div>
               </div>
             </td>
-            <td data-sort-value="{{ device.ip_address or '' }}">{% if device.ip_address %}<span class="mono">{{ device.ip_address }}</span>{% else %}<span class="text-body-tertiary">–</span>{% endif %}</td>
+            <td>{% if device.ip_address %}<span class="mono">{{ device.ip_address }}</span>{% else %}<span class="text-body-tertiary">–</span>{% endif %}</td>
             <td class="d-none d-md-table-cell">{{ device.device_type | type_label or '–' }}</td>
             <td class="d-none d-lg-table-cell">
               {% if device.operating_system %}{{ device.operating_system }}{% if device.os_version %} <span class="text-body-secondary">{{ device.os_version }}</span>{% endif %}{% else %}<span class="text-body-tertiary">–</span>{% endif %}
@@ -128,14 +150,14 @@
             </td>
           </tr>
         {% endfor %}
-        <tr class="filter-empty" hidden><td colspan="{{ 7 if is_admin else 6 }}"><i class="bi bi-search d-block fs-4 mb-1" aria-hidden="true"></i>No devices match your filter.</td></tr>
       </tbody>
     </table>
   </div>
 </div>
-{% elif filter_type or filter_location %}
+{{ ui.pager(pager, 'devices') }}
+{% elif filter_type or filter_location or search %}
   <div class="panel">
-    {{ ui.empty_state('funnel', 'No devices match these filters', 'Try a different type or location.', url_for('devices.list_devices', clear=1), 'Clear filters', 'x-lg') }}
+    {{ ui.empty_state('funnel', 'No devices match', 'Try another search, type or location.', url_for('devices.list_devices', clear=1), 'Clear filters', 'x-lg') }}
   </div>
 {% else %}
   <div class="panel">
@@ -168,7 +190,6 @@
     all.addEventListener('change', function () { shown().forEach(function (b) { b.checked = all.checked; }); refresh(); });
     boxes.forEach(function (b) { b.addEventListener('change', refresh); });
     document.getElementById('bulkClear').addEventListener('click', function () { boxes.forEach(function (b) { b.checked = false; }); refresh(); });
-    var filter = document.getElementById('deviceFilter'); if (filter) filter.addEventListener('input', function () { setTimeout(refresh, 0); });
     refresh();
   })();
 </script>

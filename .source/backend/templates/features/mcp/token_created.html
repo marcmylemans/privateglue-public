@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% set active_nav = 'profile' %}
+{% block title %}Your new token · {{ APP_NAME }}{% endblock %}
+{% block breadcrumb %}{{ ui.breadcrumbs([('Profile', url_for('auth.profile')), ('Your new token', None)]) }}{% endblock %}
+
+{% block content %}
+<div class="narrow-page">
+{{ ui.page_header('Your new token', row.name, icon='robot') }}
+
+<section class="panel" aria-labelledby="mcpTokenTitle">
+  <div class="panel-header"><h2 class="panel-title" id="mcpTokenTitle"><i class="bi bi-key" aria-hidden="true"></i> Token</h2></div>
+  <div class="panel-body">
+    <div class="alert alert-warning d-flex gap-2" role="note">
+      <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+      <div><strong>This token will not be shown again.</strong> Put it in your AI tool now. Anyone who has it can read what you can read in PrivateGlue.</div>
+    </div>
+    <label class="form-label" for="mcpToken">Token</label>
+    <div class="input-group">
+      <input type="text" id="mcpToken" class="form-control mono" value="{{ token }}" readonly autocomplete="off" spellcheck="false">
+      <button type="button" class="btn btn-outline-secondary" data-copy="#mcpToken" data-copy-message="Token copied" aria-label="Copy token"><i class="bi bi-copy" aria-hidden="true"></i></button>
+    </div>
+    <div class="form-text">
+      {% if row.expires_at %}Ends {{ row.expires_at.strftime('%d %b %Y') }}.{% else %}No end date.{% endif %}
+      {% if row.may_read_secrets %}May read secrets of shared credentials{% if not state.secrets_allowed %}, once an administrator allows it{% endif %}.{% else %}Cannot read secrets.{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="mcpConnectTitle">
+  <div class="panel-header"><h2 class="panel-title" id="mcpConnectTitle"><i class="bi bi-plug" aria-hidden="true"></i> Connect your AI tool</h2></div>
+  <div class="panel-body">
+    <p class="small text-body-secondary">Add a remote MCP server (Streamable HTTP) with this address and header. The tool must be able to reach this server.</p>
+    <div class="mb-3">
+      <label class="form-label" for="mcpAddress">Address</label>
+      <div class="input-group">
+        <input type="text" id="mcpAddress" class="form-control mono" value="{{ address }}" readonly>
+        <button type="button" class="btn btn-outline-secondary" data-copy="#mcpAddress" data-copy-message="Address copied" aria-label="Copy address"><i class="bi bi-copy" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="mcpHeader">Header</label>
+      <div class="input-group">
+        <input type="text" id="mcpHeader" class="form-control mono" value="Authorization: Bearer {{ token }}" readonly spellcheck="false">
+        <button type="button" class="btn btn-outline-secondary" data-copy="#mcpHeader" data-copy-message="Header copied" aria-label="Copy header"><i class="bi bi-copy" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="mcpClaudeCode">Claude Code</label>
+      <div class="input-group">
+        <textarea id="mcpClaudeCode" class="form-control mono small mcp-snippet mcp-wrap" rows="3" readonly spellcheck="false">claude mcp add --transport http privateglue {{ address }} --header "Authorization: Bearer {{ token }}"</textarea>
+        <button type="button" class="btn btn-outline-secondary" data-copy="#mcpClaudeCode" data-copy-message="Command copied" aria-label="Copy Claude Code command"><i class="bi bi-copy" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <div>
+      <label class="form-label" for="mcpJson">Settings file (Cursor, Claude Code and others)</label>
+      <div class="input-group">
+        <textarea id="mcpJson" class="form-control mono small mcp-snippet" rows="9" readonly spellcheck="false">{
+  "mcpServers": {
+    "privateglue": {
+      "type": "http",
+      "url": "{{ address }}",
+      "headers": { "Authorization": "Bearer {{ token }}" }
+    }
+  }
+}</textarea>
+        <button type="button" class="btn btn-outline-secondary" data-copy="#mcpJson" data-copy-message="Settings copied" aria-label="Copy settings"><i class="bi bi-copy" aria-hidden="true"></i></button>
+      </div>
+      <div class="form-text">Other tools name these fields differently. Look for "remote MCP server" and "headers" in their settings.</div>
+    </div>
+  </div>
+  <div class="form-actions">
+    <a href="{{ url_for('auth.profile') }}" class="btn btn-primary">Done</a>
+  </div>
+</section>
+</div>
+{% endblock %}

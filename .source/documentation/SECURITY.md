@@ -21,6 +21,12 @@ Last reviewed: 2026-11-14.
   (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), so an uploaded
   HTML or SVG file cannot run script on the app's origin.
 - An address on a credential only becomes a link for `https`, `http`, `ssh` and `rdp`.
+- Access for AI agents (MCP) is off by default and read-only. It uses a personal token stored
+  as a hash, never the session cookie, and refuses calls from a browser on another site. A
+  secret is only returned when an admin allowed it, the token may read secrets and that
+  credential was shared. `MCP=never` and `MCP_SECRETS=never` lock it off.
+- Notifications never contain a secret. `NOTIFICATION_TARGETS=public` keeps them from being
+  sent to addresses inside the server's own network.
 - The container runs as an unprivileged user and refuses to start without `SECRET_KEY`.
 
 ## What you have to do when it is reachable from the internet
@@ -67,6 +73,12 @@ These are not fixed in the app today. They matter most when you run it for other
   can change it. It is kept for 12 months and stores IP addresses and the username typed at
   a failed sign-in.
 - **Attachments and notes are not encrypted at rest.**
+- **What an AI agent reads leaves the server** and goes to the company that runs that AI
+  tool. An agent can be misled by text in a note or a device field (prompt injection). The
+  app reduces that risk and cannot remove it.
+- **`NOTIFICATION_TARGETS=public` checks an address and then connects in two steps.** A
+  hostile DNS server could answer differently in between. Add a network rule on a shared
+  server and do not rely on this setting alone.
 - **A lone admin who loses both phone and recovery codes cannot be reset from inside the
   app.** Keep a second admin account.
 - **One environment per install.** There are no separate customers or teams inside one

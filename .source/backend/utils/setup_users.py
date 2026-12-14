@@ -1,4 +1,5 @@
 import os
+import secrets
 from backend.models.users import User
 from backend.extensions import db
 from werkzeug.security import generate_password_hash
@@ -16,6 +17,14 @@ def initialize_default_users():
 
     if admin_user and admin_pass:
         user = User(username=admin_user, password_hash=generate_password_hash(admin_pass), role="admin")
+        db.session.add(user)
+        created.append(admin_user)
+    elif admin_user and os.getenv("PG_ADMIN_SETUP") == "link":
+        # Hosted instances: the admin exists from the start, so nobody can claim the
+        # instance by being the first visitor. The password is random and never shown;
+        # the admin chooses their own through the one-time link (backend/utils/setup_link.py).
+        user = User(username=admin_user, password_hash=generate_password_hash(secrets.token_urlsafe(48)),
+                    role="admin")
         db.session.add(user)
         created.append(admin_user)
 

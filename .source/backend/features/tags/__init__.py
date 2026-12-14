@@ -46,6 +46,15 @@ def clean_tags(raw):
     return out
 
 
+#: More tags than this and the list toolbar shows only the most used ones, with a box to
+#: find the rest (an MSP with one tag per client can have hundreds).
+TOOLBAR_TAGS = 10
+#: Suggestions shown under the Tags field on the form. The rest appear as you type.
+FORM_SUGGESTIONS = 12
+#: At most this many tag names are sent to the browser for the type-to-find lists.
+KNOWN_LIMIT = 5000
+
+
 def _per_request():
     """A dict that lives as long as the current request (or a throw-away one outside a
     request). Not ``g``: that lives as long as the app context, which can be longer."""
@@ -60,28 +69,66 @@ class Tags(Feature):
     order = 50
 
     # --- helpers for the templates ---------------------------------------------------------
-    def _by_credential(self):
-        """{credential id: [tag, ...]} for every credential, loaded once per request so the
-        list page does not ask the database once per row."""
-        store = _per_request()
-        if "by_credential" not in store:
-            cache = {}
-            for row in CredentialTag.query.order_by(CredentialTag.id):
-                cache.setdefault(row.credential_id, []).append(row.name)
-            store["by_credential"] = cache
-        return store["by_credential"]
+    def _by_credential(self, credential_id):
+        """{credential id: [tag, ...]} for the credentials this request shows. The first
+        question loads the tags of every credential already loaded for the page in one
+        query (see paging.ids_on_page); the whole table is never read."""
+        from backend.utils import paging
+        cache = _per_request().setdefault("by_credential", {})
+        if credential_id not in cache:
+            wanted = {i for i in paging.ids_on_page(Credential, credential_id) if i not in cache}
+            for i in wanted:
+                cache[i] = []
+            for chunk in paging.in_chunks(wanted):
+                rows = (db.session.query(CredentialTag.credential_id, CredentialTag.name)
+                        .filter(CredentialTag.credential_id.in_(chunk)).order_by(CredentialTag.id))
+                for cid, name in rows:
+                    cache[cid].append(name)
+        return cache
 
     def for_credential(self, credential):
         if credential is None or not getattr(credential, "id", None):
             return []
-        return list(self._by_credential().get(credential.id, []))
+        return list(self._by_credential(credential.id).get(credential.id, []))
 
     def all_tags(self):
         """Every tag in use on a credential, sorted, each once."""
-        names = set()
-        for tags in self._by_credential().values():
-            names.update(tags)
-        return sorted(names)
+        store = _per_request()
+        if "all" not in store:
+            store["all"] = sorted(name for (name,) in db.session.query(CredentialTag.name).distinct())
+        return list(store["all"])
+
+    def by_use(self, limit=KNOWN_LIMIT):
+        """Tag names, most used first (then by name). Feeds the suggestions on the form and
+        the "find a tag" box above the list."""
+        store = _per_request()
+        if "by_use" not in store:
+            count = db.func.count(CredentialTag.id)
+            store["by_use"] = [name for (name,) in db.session.query(CredentialTag.name)
+                               .group_by(CredentialTag.name).order_by(count.desc(), CredentialTag.name)
+                               .limit(KNOWN_LIMIT)]
+        return list(store["by_use"][:limit])
+
+    def form_suggestions(self, current=()):
+        """(the chips under the Tags field, every other known tag for type-to-find). The
+        chips are the most used tags the credential does not have yet; the browser swaps
+        them for matching tags while you type (the "Tags fields" part of static/js/privateglue.js)."""
+        have = set(current)
+        known = [t for t in self.by_use() if t not in have]
+        return known[:FORM_SUGGESTIONS], known
+
+    def toolbar_tags(self, limit=TOOLBAR_TAGS):
+        """The tag chips above the credential list: every tag, or with many tags (an MSP
+        with one per client) the most used ones, in name order. Returns (names, how many
+        were left out). The tag the list is filtered on is always among them."""
+        known = self.all_tags()
+        if len(known) <= limit:
+            return known, 0
+        top = self.by_use(limit)
+        active = self.active_filter()
+        if active and active.get("applied") and active["name"] not in top:
+            top.append(active["name"])
+        return sorted(top), len(known) - len(top)
 
     def active_filter(self):
         """The tag the list is narrowed to: {"name": ..., "applied": bool}, or None.
@@ -103,10 +150,14 @@ class Tags(Feature):
         for name in clean_tags(form.get(FIELD)):
             db.session.add(CredentialTag(credential_id=credential.id, name=name))
         _per_request().pop("by_credential", None)
+        _per_request().pop("all", None)
+        _per_request().pop("by_use", None)
 
     def credential_deleted(self, credential):
         CredentialTag.query.filter_by(credential_id=credential.id).delete(synchronize_session=False)
         _per_request().pop("by_credential", None)
+        _per_request().pop("all", None)
+        _per_request().pop("by_use", None)
 
     def credential_query(self, query, args):
         name = clean_name(args.get("tag"))
@@ -120,6 +171,15 @@ class Tags(Feature):
         applied = narrowed.first() is not None
         _per_request()["filter"] = {"name": name, "applied": applied}
         return narrowed if applied else query
+
+    def credential_search(self, text):
+        """"#proxmox" or "proxmox" finds credentials with a tag that contains the text."""
+        from backend.utils.paging import like
+        name = text.lstrip("#").strip()
+        if not name:
+            return None
+        tagged = db.session.query(CredentialTag.credential_id).filter(like(CredentialTag.name, name))
+        return Credential.id.in_(tagged)
 
 
 FEATURE = Tags()

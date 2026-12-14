@@ -5,10 +5,15 @@ One direction per run, chosen in the settings:
 * push: PrivateGlue to GitHub. Changed notes go into ONE commit per sync through the Git
   Data API (tree + commit + move the branch). Unchanged notes cost no write because the
   local git blob sha is compared with the sha GitHub lists in the folder's tree.
-* pull: GitHub to PrivateGlue. ``.md`` files at the top level of the repo folder are written
-  into the notes folder. Only files whose sha differs are downloaded.
+* pull: GitHub to PrivateGlue. ``.md`` files in the repo folder and its subfolders are
+  written into the same folders in the notes folder. Only files whose sha differs are
+  downloaded.
 
-Nothing is ever deleted, on either side. There is no two-way merge.
+Folders are mirrored both ways. A note is known by the id in its meta file, so a note that
+was moved or renamed on one side is moved on the other side too, but only when the old copy
+there is still exactly what the last sync left (see ``STATE_PATH``). Otherwise both copies
+are kept. Apart from that old copy of a moved note, nothing is ever deleted, on either side.
+There is no two-way merge.
 
 This is the one integration that writes outside PrivateGlue (to the configured repo folder),
 and on pull it writes note files, never anything outside the notes folder.
@@ -27,9 +32,14 @@ import requests
 from backend.integrations import Field, Integration, IntegrationError, SyncResult
 from backend.integrations.http import DEFAULT_TIMEOUT
 from backend.routes import notes as notes_routes
+from backend.utils import note_index, paths
 
 # Where notes live. Tests point this at a temporary folder.
 NOTES_DIR = notes_routes.NOTES_DIR
+# What the last sync left on both sides: {note id: {"path", "sha", "meta"}}. Used only to
+# tell a moved note from a copy, and to make sure a move never removes an old copy that was
+# changed since. Losing this file is harmless: moves then keep the old copy.
+STATE_PATH = os.path.join(paths.DATA_DIR, "github_notes_sync.json")
 META_SUFFIX = ".meta.json"           # tags and device links: "<note>.md.meta.json" next to the note
 MAX_FILE_BYTES = 1024 * 1024         # per file, both directions
 API_VERSION = "2022-11-28"           # supported on github.com until 2028-03-10 and on GitHub Enterprise Server
@@ -59,6 +69,41 @@ def _check_note_name(name):
     return None
 
 
+def _check_folder(folder):
+    """None when ``folder`` ("Clients/Acme") is a folder PrivateGlue would make itself,
+    otherwise a short reason."""
+    if not folder:
+        return None
+    try:
+        normalized = note_index.normalize_folder(folder)
+    except ValueError as exc:
+        return str(exc)
+    if normalized != folder:
+        return f"folder is not allowed in PrivateGlue (it would have to be '{normalized}')"
+    return None
+
+
+def _load_state(key):
+    """{note id: {"path", "sha", "meta"}} from the last sync to the same place, else {}."""
+    try:
+        with open(STATE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or data.get("key") != key or not isinstance(data.get("notes"), dict):
+        return {}
+    return {k: v for k, v in data["notes"].items()
+            if note_index.valid_id(k) and isinstance(v, dict) and isinstance(v.get("path"), str)}
+
+
+def _save_state(key, notes):
+    try:
+        os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+        _write_atomic(STATE_PATH, json.dumps({"key": key, "notes": notes}, indent=1).encode("utf-8"))
+    except OSError as exc:      # moves then keep the old copy next time, nothing worse
+        print(f"[github_notes] could not save the sync state: {type(exc).__name__}")
+
+
 def _note_path(root, filename):
     """Same check as backend.routes.notes.get_note_path, but with the folder passed in so tests
     can use a temporary folder. Raises ValueError for anything that resolves outside ``root``."""
@@ -69,9 +114,11 @@ def _note_path(root, filename):
     return resolved
 
 
-def _clean_meta(raw):
+def _clean_meta(raw, local=None):
     """Turn a downloaded .meta.json into exactly what PrivateGlue writes itself
-    (see save_metadata in backend/routes/notes.py). Raises ValueError when it is not usable."""
+    (see save_metadata in backend/routes/notes.py). Raises ValueError when it is not usable.
+    A note keeps its own id: when the downloaded file has none, the id in ``local`` (the meta
+    file already on disk) is carried over."""
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -87,7 +134,29 @@ def _clean_meta(raw):
         "device_ids": [int(d) for d in device_ids
                        if not isinstance(d, bool) and str(d).isdigit()],
     }
+    note_id = data.get("id")
+    if not note_index.valid_id(note_id) and local:
+        try:
+            note_id = json.loads(local.decode("utf-8")).get("id")
+        except (UnicodeDecodeError, ValueError, AttributeError):
+            note_id = None
+    if note_index.valid_id(note_id):
+        clean["id"] = note_id
     return json.dumps(clean, indent=2).encode("utf-8")
+
+
+def _without_id(local):
+    """A local meta file as it was before notes had ids: what GitHub holds when the repo was
+    filled by an older PrivateGlue. Lets a pull skip downloading a meta file that only lacks
+    the id."""
+    try:
+        data = json.loads(local.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return local
+    if not isinstance(data, dict) or "id" not in data:
+        return local
+    data.pop("id")
+    return json.dumps(data, indent=2).encode("utf-8")
 
 
 def _write_atomic(path, data):
@@ -240,7 +309,8 @@ class GitHubNotes(Integration):
         Field("direction", "Direction", kind="select", default=PUSH, choices=[
             (PUSH, "Push: PrivateGlue to GitHub (backup and history)"),
             (PULL, "Pull: GitHub to PrivateGlue (GitHub is where you edit)"),
-        ], help="One direction only. Nothing is ever deleted on either side."),
+        ], help="One direction only. Nothing is deleted on either side, except the old copy "
+                "of a note you moved or renamed."),
         Field("include_meta", "Include tags and device links", kind="checkbox", default=True,
               help="Also sync the small <note>.md.meta.json file PrivateGlue keeps next to each note."),
         Field("api_url", "API address", kind="url", default=DEFAULT_API,
@@ -285,8 +355,9 @@ class GitHubNotes(Integration):
             raise IntegrationError(f"{WHAT} returned an unexpected answer for commit {commit_sha[:7]}.")
 
     def _folder_entries(self, api, root_tree, folder_parts, result):
-        """{file name: tree entry} at the top of the repo folder, or None when it does not exist.
-        Walks one tree level at a time (non-recursive), so large repositories are never listed."""
+        """{path inside the repo folder: tree entry} for every file and subfolder below it,
+        or None when the folder does not exist. Walks down to the folder one level at a time,
+        then lists only that folder (recursively), never the whole repository."""
         tree_sha = root_tree
         for part in folder_parts:
             _, tree = api.call("GET", f"/git/trees/{tree_sha}")
@@ -295,11 +366,15 @@ class GitHubNotes(Integration):
             if match is None:
                 return None
             tree_sha = match["sha"]
-        _, tree = api.call("GET", f"/git/trees/{tree_sha}")
+        _, tree = api.call("GET", f"/git/trees/{tree_sha}", params={"recursive": "1"})
         if (tree or {}).get("truncated"):
             result.errors.append("GitHub returned an incomplete file list for the folder (too many files); "
                                  "some notes may have been skipped.")
         return {e["path"]: e for e in (tree or {}).get("tree", []) if e.get("path")}
+
+    @staticmethod
+    def _state_key(api, branch, folder):
+        return f"{api.base}|{api.repo}|{branch}|{'/'.join(folder)}"
 
     # --- test ------------------------------------------------------------------------------
     def test(self, config):
@@ -374,17 +449,23 @@ class GitHubNotes(Integration):
         commit_sha, root_tree = head
         remote = self._folder_entries(api, root_tree, folder, result) or {}
         prefix = "/".join(folder) + "/" if folder else ""
+        key = self._state_key(api, branch, folder)
+        state = _load_state(key)
 
-        changes = []        # tree entries to write
-        for name in sorted(os.listdir(notes_dir)):
-            if not name.endswith(".md"):
-                continue
-            problem = _check_note_name(name)
+        local = sorted(note_index.entries(notes_dir), key=lambda e: e.path)
+        local_paths = {e.path for e in local}
+        new_state = {e.id: state[e.id] for e in local if e.id in state}
+        changes = []        # tree entries to write (content) or remove (sha None)
+        moved = 0
+        for note in local:
+            name = note.path
+            problem = _check_folder(note.folder) or _check_note_name(note.filename)
             if problem:
                 result.errors.append(f"{name}: skipped, {problem}")
                 continue
             files = [name] + ([name + META_SUFFIX] if include_meta else [])
             note_state = None
+            shas = {}
             for fname in files:
                 data = self._read_local(notes_dir, fname, result)
                 if data is None:
@@ -397,7 +478,8 @@ class GitHubNotes(Integration):
                     if fname == name:
                         break
                     continue
-                if existing and existing.get("sha") == git_blob_sha(data):
+                shas[fname] = git_blob_sha(data)
+                if existing and existing.get("sha") == shas[fname]:
                     note_state = note_state or "unchanged"
                     continue
                 changes.append({"path": prefix + fname, "mode": "100644", "type": "blob",
@@ -406,15 +488,30 @@ class GitHubNotes(Integration):
                     note_state = "created"
                 elif note_state != "created":
                     note_state = "updated"
+            if name not in shas:
+                continue
             if note_state == "created":
                 result.created += 1
             elif note_state == "updated":
                 result.updated += 1
             elif note_state == "unchanged":
                 result.skipped += 1
+            if not note.id:
+                continue
+            before = state.get(note.id)
+            if before and before["path"] != name and before["path"] not in local_paths:
+                outcome = self._remove_old_copy(before, remote, prefix, changes)
+                if outcome is True:
+                    moved += 1
+                elif outcome is False:
+                    result.errors.append(
+                        f"{before['path']}: kept on GitHub, it changed there since the last sync. "
+                        f"The note itself is now {name}.")
+            new_state[note.id] = {"path": name, "sha": shas[name], "meta": shas.get(name + META_SUFFIX)}
 
         changed = result.created + result.updated
         if not changes:
+            _save_state(key, new_state)
             result.message = "Nothing to push, GitHub is up to date"
             return result
 
@@ -432,8 +529,27 @@ class GitHubNotes(Integration):
             raise IntegrationError(
                 f"Branch '{branch}' changed on GitHub while syncing{_gh_message(data)}. Nothing was "
                 "written. Run the sync again.")
-        result.message = f"Pushed commit {commit['sha'][:7]} to {api.repo} ({branch})"
+        _save_state(key, new_state)
+        moves = f", {moved} moved" if moved else ""
+        result.message = f"Pushed commit {commit['sha'][:7]} to {api.repo} ({branch}){moves}"
         return result
+
+    @staticmethod
+    def _remove_old_copy(before, remote, prefix, changes):
+        """A note was moved or renamed in PrivateGlue. Remove its old copy on GitHub, but only
+        when it is exactly what the last sync put there. Returns True when removed, False when
+        it was kept because it changed on GitHub, None when there is no old copy."""
+        old = before["path"]
+        old_note, old_meta = remote.get(old), remote.get(old + META_SUFFIX)
+        if not old_note or old_note.get("type") != "blob":
+            return None
+        if old_note.get("sha") != before.get("sha"):
+            return False
+        if old_meta and (old_meta.get("type") != "blob" or old_meta.get("sha") != before.get("meta")):
+            return False
+        for path in [old] + ([old + META_SUFFIX] if old_meta else []):
+            changes.append({"path": prefix + path, "mode": "100644", "type": "blob", "sha": None})
+        return True
 
     def _pull(self, api, branch, folder, notes_dir, include_meta):
         result = SyncResult()
@@ -446,24 +562,50 @@ class GitHubNotes(Integration):
         if remote is None:
             result.message = f"Folder '{'/'.join(folder)}' does not exist on branch '{branch}', nothing to pull"
             return result
+        key = self._state_key(api, branch, folder)
+        state = _load_state(key)
+        by_id = {e.id: e for e in note_index.entries(notes_dir) if e.id}
 
+        in_sync = {}         # note path: (note sha, meta sha) as GitHub has them
+        moved = 0
         for name in sorted(remote):
             entry = remote[name]
             if not name.endswith(".md") or entry.get("type") != "blob":
-                continue                     # subfolders, metadata (handled below) and other files
+                continue                     # folders, metadata (handled below) and other files
+            note_folder, _, filename = name.rpartition("/")
+            if any(part.startswith(".") for part in note_folder.split("/")):
+                continue                     # hidden folders such as .github are not notes
             if entry.get("mode") not in ("100644", "100755"):
                 result.errors.append(f"{name}: skipped, not a regular file (symlink or submodule)")
                 continue
-            problem = _check_note_name(name)
+            problem = _check_folder(note_folder) or _check_note_name(filename)
             if problem:
                 result.errors.append(f"{name}: skipped, {problem}")
                 continue
             try:
                 note_path = _note_path(notes_dir, name)
+                meta_path = _note_path(notes_dir, name + META_SUFFIX)
             except ValueError:
                 result.errors.append(f"{name}: skipped, path is outside the notes folder")
                 continue
+
+            meta_entry = remote.get(name + META_SUFFIX) if include_meta else None
+            if meta_entry and meta_entry.get("type") != "blob":
+                meta_entry = None
+            meta_data = None
             existed = os.path.exists(note_path)
+            if not existed and meta_entry:
+                # New here. It may be one of our notes that was moved or renamed on GitHub.
+                try:
+                    meta_data = self._download(api, meta_entry)
+                except ValueError as exc:
+                    result.errors.append(f"{name + META_SUFFIX}: skipped, {exc}")
+                    meta_entry = None
+                if meta_data is not None:
+                    meta_data, was_moved = self._follow_move(meta_data, name, by_id, state, notes_dir, result)
+                    if was_moved:
+                        moved += 1
+                        existed = True
             try:
                 wrote_note = self._pull_file(api, entry, note_path, None)
             except ValueError as exc:
@@ -471,13 +613,12 @@ class GitHubNotes(Integration):
                 continue
 
             wrote_meta = False
-            meta_entry = remote.get(name + META_SUFFIX)
-            if include_meta and meta_entry and meta_entry.get("type") == "blob":
+            if meta_entry:
                 try:
-                    wrote_meta = self._pull_file(api, meta_entry,
-                                                 _note_path(notes_dir, name + META_SUFFIX), _clean_meta)
+                    wrote_meta = self._pull_file(api, meta_entry, meta_path, _clean_meta, data=meta_data)
                 except ValueError as exc:
                     result.errors.append(f"{name + META_SUFFIX}: skipped, {exc}")
+            in_sync[name] = (entry.get("sha"), meta_entry.get("sha") if meta_entry else None)
 
             if not existed:
                 result.created += 1
@@ -485,20 +626,58 @@ class GitHubNotes(Integration):
                 result.updated += 1
             else:
                 result.skipped += 1
-        result.message = f"Pulled from {api.repo} ({branch})"
+        # Notes that came without a meta file (or with a copied id) get their own id.
+        note_index.ensure_ids(notes_dir)
+        new_state = dict(state)
+        for note in note_index.entries(notes_dir):
+            if note.id and note.path in in_sync:
+                sha, meta_sha = in_sync[note.path]
+                new_state[note.id] = {"path": note.path, "sha": sha, "meta": meta_sha}
+        _save_state(key, new_state)
+        moves = f", {moved} moved" if moved else ""
+        result.message = f"Pulled from {api.repo} ({branch}){moves}"
         return result
 
-    def _pull_file(self, api, entry, path, transform):
-        """Download one blob into ``path`` when it differs. Returns True when the file was written.
-        Raises ValueError with a short reason when the file has to be skipped."""
+    @staticmethod
+    def _follow_move(meta_data, name, by_id, state, notes_dir, result):
+        """``name`` is new here and GitHub's meta file for it is ``meta_data``. When that names
+        the id of a note we have elsewhere, the note was moved or renamed on GitHub: move ours
+        along, so its attachments and history stay with it. That only happens when our copy is
+        unchanged since the last sync; otherwise both are kept and the new one gets its own id.
+        Returns (meta bytes to use, moved)."""
+        try:
+            note_id = json.loads(meta_data.decode("utf-8")).get("id")
+        except (UnicodeDecodeError, ValueError, AttributeError):
+            return meta_data, False
+        old = by_id.get(note_id) if note_index.valid_id(note_id) else None
+        if old is None or old.path == name:
+            return meta_data, False
+        before = state.get(note_id)
+        old_note = os.path.join(notes_dir, old.path)
+        try:
+            with open(old_note, "rb") as f:
+                unchanged = before and before.get("path") == old.path and git_blob_sha(f.read()) == before.get("sha")
+        except OSError:
+            unchanged = False
+        if not unchanged:
+            result.errors.append(f"{name}: pulled as a new note. {old.path} has the same id but was "
+                                 "changed here since the last sync, so both are kept.")
+            data = json.loads(meta_data.decode("utf-8"))
+            data.pop("id", None)
+            return json.dumps(data).encode("utf-8"), False
+        new_note = os.path.join(notes_dir, name)
+        os.makedirs(os.path.dirname(new_note), exist_ok=True)
+        os.replace(old_note, new_note)
+        if os.path.exists(old_note + META_SUFFIX):
+            os.replace(old_note + META_SUFFIX, new_note + META_SUFFIX)
+        _prune_empty(notes_dir, old.folder)
+        by_id[note_id] = note_index.NoteEntry(name, 0, 0, note_id, [], [])
+        return meta_data, True
+
+    def _download(self, api, entry):
+        """Bytes of one blob. Raises ValueError with a short reason when it cannot be used."""
         if (entry.get("size") or 0) > MAX_FILE_BYTES:
             raise ValueError(f"larger than {MAX_FILE_BYTES // 1024} KB")
-        local = None
-        if os.path.isfile(path):
-            with open(path, "rb") as f:
-                local = f.read()
-            if git_blob_sha(local) == entry.get("sha"):
-                return False             # same content, no download needed
         _, blob = api.call("GET", f"/git/blobs/{entry['sha']}")
         blob = blob if isinstance(blob, dict) else {}
         try:
@@ -513,12 +692,41 @@ class GitHubNotes(Integration):
             data.decode("utf-8")
         except UnicodeDecodeError:
             raise ValueError("not UTF-8 text")
+        return data
+
+    def _pull_file(self, api, entry, path, transform, data=None):
+        """Download one blob into ``path`` when it differs (or use ``data`` when it was already
+        downloaded). Returns True when the file was written. Raises ValueError with a short
+        reason when the file has to be skipped."""
+        if (entry.get("size") or 0) > MAX_FILE_BYTES:
+            raise ValueError(f"larger than {MAX_FILE_BYTES // 1024} KB")
+        local = None
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                local = f.read()
+            if data is None and git_blob_sha(local) == entry.get("sha"):
+                return False             # same content, no download needed
+            if data is None and transform is _clean_meta and git_blob_sha(_without_id(local)) == entry.get("sha"):
+                return False             # GitHub has the same meta, only without the note's id
+        if data is None:
+            data = self._download(api, entry)
         if transform is not None:
-            data = transform(data)
+            data = transform(data, local)
         if local == data:
             return False
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         _write_atomic(path, data)
         return True
+
+
+def _prune_empty(root, folder):
+    """Remove ``folder`` (relative to ``root``) and its parents when a move left them empty."""
+    while folder:
+        try:
+            os.rmdir(_note_path(root, folder))
+        except (OSError, ValueError):
+            return
+        folder = folder.rpartition("/")[0]
 
 
 INTEGRATION = GitHubNotes()

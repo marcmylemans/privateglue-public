@@ -6,47 +6,42 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/highlight/github-dark.min.css') }}" data-hl-theme="dark">
 {% endblock %}
 
-{% block breadcrumb %}{{ ui.breadcrumbs([('Notes', url_for('notes.list_notes')), (filename | note_title, None)]) }}{% endblock %}
+{% block breadcrumb %}
+  {% set ns = namespace(crumbs=[('Notes', url_for('notes.list_notes'))]) %}
+  {% for part in folder_parts %}
+    {% set ns.crumbs = ns.crumbs + [(part, url_for('notes.list_notes', folder=folder_parts[:loop.index] | join('/')))] %}
+  {% endfor %}
+  {{ ui.breadcrumbs(ns.crumbs + [(filename | note_title, None)]) }}
+{% endblock %}
 
 {% block content %}
 {% call ui.page_header(filename | note_title, 'Updated ' ~ (mtime | timeago) ~ ' · ' ~ word_count ~ ' words', icon='journal-text') %}
+  {% if is_admin %}
+    {{ ui.delete_button(url_for('notes.delete_note', ref=note_id), "'" ~ (filename | note_title) ~ "' will be permanently deleted.", 'Delete', 'btn btn-outline-danger', title='Delete note') }}
+  {% endif %}
   {% if can_edit %}
-    <a href="{{ url_for('notes.edit_note', filename=filename) }}" class="btn btn-primary"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+    <a href="{{ url_for('notes.edit_note', ref=note_id) }}" class="btn btn-primary"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
   {% endif %}
 {% endcall %}
 
+{% if tags or devices %}
+<div class="chip-list note-view-chips mb-3" aria-label="Tags and linked devices">
+  {% for tag in tags %}{{ ui.tag_chip(tag) }}{% endfor %}
+  {% for device in devices %}{{ ui.device_chip(device) }}{% endfor %}
+</div>
+{% endif %}
+
 <div class="row g-3">
-  <div class="col-lg-9 order-2 order-lg-1">
+  <div class="col-lg-9">
     <article class="panel">
       <div class="panel-body markdown-body p-4">
-        {% if content %}{{ content | safe }}{% else %}<p class="text-body-tertiary">This note is empty.{% if can_edit %} <a href="{{ url_for('notes.edit_note', filename=filename) }}">Start writing</a>.{% endif %}</p>{% endif %}
+        {% if content %}{{ content | safe }}{% else %}<p class="text-body-tertiary">This note is empty.{% if can_edit %} <a href="{{ url_for('notes.edit_note', ref=note_id) }}">Start writing</a>.{% endif %}</p>{% endif %}
       </div>
     </article>
     {% for tpl in feature_templates('note_view_main_panels') %}{% include tpl %}{% endfor %}
   </div>
 
-  <aside class="col-lg-3 order-1 order-lg-2" aria-label="Note details">
-    <section class="panel">
-      <div class="panel-body">
-        <h2 class="meta-label">Tags</h2>
-        {% if tags %}
-          <div class="chip-list mb-3">{% for tag in tags %}{{ ui.tag_chip(tag) }}{% endfor %}</div>
-        {% else %}
-          <p class="small text-body-secondary mb-3">No tags.</p>
-        {% endif %}
-        <h2 class="meta-label">Linked devices</h2>
-        {% if devices %}
-          <div class="chip-list">{% for device in devices %}{{ ui.device_chip(device) }}{% endfor %}</div>
-        {% else %}
-          <p class="small text-body-secondary mb-0">Not linked to a device.</p>
-        {% endif %}
-      </div>
-      {% if is_admin %}
-      <div class="panel-footer">
-        {{ ui.delete_button(url_for('notes.delete_note', filename=filename), "'" ~ (filename | note_title) ~ "' will be permanently deleted.", 'Delete note', 'btn btn-sm btn-outline-danger w-100', title='Delete note') }}
-      </div>
-      {% endif %}
-    </section>
+  <aside class="col-lg-3" aria-label="Note details">
     {% for tpl in feature_templates('note_view_side_panels') %}{% include tpl %}{% endfor %}
   </aside>
 </div>

@@ -27,11 +27,12 @@ The known columns are `hostname`, `ip_address`, `mac_address`, `device_type`, `o
 
 ## Working with the list
 
-- **Filter**: type in the filter box to search every column at once, or pick a type or location.
-- **Sort**: click a column header. Click again to reverse.
+- **Search**: type in the search box and press Enter. It looks in the name, IP and MAC address, type, operating system and location of every device, not only the ones on the page. Pick a type or location to narrow the list further. With more than 50 locations (one per client, for example) the location filter is a box: type part of the name and pick it from the suggestions.
+- **Pages**: the list shows 50 devices at a time. The links under the list go to other pages, and the menu next to them shows 25, 100 or 200 at a time.
+- **Sort**: click a column header. Click again to reverse. Sorting covers the whole list, so page 1 is always the start of that order. IP addresses sort as text (10.0.0.10 comes before 10.0.0.2).
 - **Open**: click a row.
 - **Edit, duplicate, delete**: the menu at the end of each row. Duplicate copies type, operating system and location, which helps with a batch of similar machines.
-- **Delete several at once** (administrators): tick the boxes, then **Delete selected**. The box in the header selects every row the filter shows.
+- **Delete several at once** (administrators): tick the boxes, then **Delete selected**. The box in the header selects every row on the current page.
 
 ## The device page
 
@@ -55,6 +56,7 @@ Warranties, support contracts, licences and certificates run out. Record their e
 - Those red and amber ones also show in **Running out soon** on the dashboard, the five most urgent first.
 - A device can have 12 dates. Clearing a date removes that row when you save.
 - Duplicating a device does not copy its dates.
+- PrivateGlue can send a message before a date runs out. See [Notifications](Notifications).
 
 ### Attachments
 

@@ -150,5 +150,10 @@ class Address(Feature):
             return
         credential.address = normalise(form.get("address")) or None
 
+    def credential_search(self, text):
+        from backend.models.credentials import Credential
+        from backend.utils.paging import like
+        return like(Credential.address, text)
+
 
 FEATURE = Address()

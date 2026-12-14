@@ -7,8 +7,13 @@ RUN groupadd --system --gid 1000 appgroup \
     && useradd --system --uid 1000 --gid appgroup --home /app --no-create-home appuser
 
 # ping and ip: used by the optional "scan from this server" feature (off by default).
+# ping gets its own permission to send pings (cap_net_raw), so it works for appuser
+# everywhere. Without it, ping depends on a kernel setting Docker cannot always apply,
+# for example inside an unprivileged Proxmox LXC. setcap (libcap2-bin) stays installed:
+# iproute2 depends on it, so removing it would take "ip" with it.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends iputils-ping iproute2 \
+    && apt-get install -y --no-install-recommends iputils-ping iproute2 libcap2-bin \
+    && setcap cap_net_raw+p /usr/bin/ping \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt /app
@@ -42,4 +47,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz', timeout=5)"
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--access-logfile", "-", "--error-logfile", "-", "backend.app:app"]
+# The access log hides one-time tokens in /setup/ links (backend/utils/access_log.py).
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--access-logfile", "-", "--error-logfile", "-", "--logger-class", "backend.utils.access_log.RedactingLogger", "backend.app:app"]

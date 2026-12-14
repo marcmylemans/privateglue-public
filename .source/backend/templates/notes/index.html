@@ -2,20 +2,62 @@
 {% import '_macros.html' as ui %}
 {% block title %}Notes · {{ APP_NAME }}{% endblock %}
 
+{% block breadcrumb %}
+  {% if folder %}
+    {% set ns = namespace(crumbs=[('Notes', url_for('notes.list_notes'))]) %}
+    {% for part in folder_parts %}
+      {% set ns.crumbs = ns.crumbs + [(part, url_for('notes.list_notes', folder=folder_parts[:loop.index] | join('/')))] %}
+    {% endfor %}
+    {{ ui.breadcrumbs(ns.crumbs) }}
+  {% endif %}
+{% endblock %}
+
 {% block content %}
-{% call ui.page_header('Notes', 'Markdown documentation, tagged and linked to devices.', count=notes|length) %}
+{% call ui.page_header(folder_parts[-1] if folder else 'Notes', None if folder else 'Markdown documentation, tagged and linked to devices.', count=subtree_total) %}
+  {% if can_edit and folder %}
+    <a href="{{ url_for('notes.rename_folder', folder=folder) }}" class="btn btn-outline-secondary"><i class="bi bi-pencil" aria-hidden="true"></i> Rename folder</a>
+  {% endif %}
   {% if can_edit %}
-    <a href="{{ url_for('notes.create_note') }}" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> New note</a>
+    <a href="{{ url_for('notes.create_note', folder=folder or None) }}" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> New note{% if folder %} here{% endif %}</a>
   {% endif %}
 {% endcall %}
 
-<form method="GET" action="{{ url_for('notes.list_notes') }}" class="toolbar" role="search" aria-label="Filter notes">
+<div class="notes-layout">
+<nav class="notes-folders panel" aria-label="Folders">
+  <ul class="folder-tree">
+    <li><a href="{{ url_for('notes.list_notes') }}" class="folder-link{% if not folder %} active{% endif %}"{% if not folder %} aria-current="page"{% endif %}>
+      <i class="bi bi-journal-text" aria-hidden="true"></i><span class="folder-name">All notes</span><span class="folder-count">{{ note_total }}</span></a></li>
+    {% for row in tree %}
+    {% if row.more %}
+    <li><a href="{{ url_for('notes.list_notes', folder=row.path or None) }}" class="folder-link folder-more" style="--depth: {{ row.depth }}">
+      <i class="bi bi-three-dots" aria-hidden="true"></i><span class="folder-name">{{ row.more }} more folders</span></a></li>
+    {% else %}
+    <li><a href="{{ url_for('notes.list_notes', folder=row.path) }}" class="folder-link{% if row.active %} active{% endif %}" style="--depth: {{ row.depth }}"{% if row.active %} aria-current="page"{% endif %}>
+      <i class="bi bi-folder{{ '2-open' if row.open or row.active else '' }}" aria-hidden="true"></i><span class="folder-name">{{ row.name }}</span><span class="folder-count">{{ row.count }}</span></a></li>
+    {% endif %}
+    {% endfor %}
+  </ul>
+  {% if not tree %}<p class="small text-body-secondary px-3 mb-3">No folders yet. Type a folder name when you create or edit a note.</p>{% endif %}
+</nav>
+
+<div class="notes-main">
+
+<form method="GET" action="{{ url_for('notes.list_notes') }}" class="toolbar" role="search" aria-label="Search and filter notes">
+  {% if pager.per_page != 50 %}<input type="hidden" name="per_page" value="{{ pager.per_page }}">{% endif %}
+  {% if all_folders %}
+  <label for="folderPick" class="visually-hidden">Folder</label>
+  <select name="folder" id="folderPick" class="form-select folder-pick" data-autosubmit>
+    <option value="">All notes</option>
+    {% for path in all_folders %}<option value="{{ path }}" {% if path == folder %}selected{% endif %}>{{ path | replace('/', ' / ') }}</option>{% endfor %}
+  </select>
+  {% elif folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}
   <div class="search-field">
     <i class="bi bi-search" aria-hidden="true"></i>
-    <label for="noteFilter" class="visually-hidden">Filter notes</label>
-    <input type="search" id="noteFilter" class="form-control" placeholder="Filter by title, tag or text…"
-           data-filter-target="#noteGrid" data-filter-count="#noteCount" data-filter-noun="notes" autocomplete="off">
+    <label for="noteSearch" class="visually-hidden">Search notes and folders by name, tag, device or text</label>
+    <input type="search" id="noteSearch" name="q" value="{{ search }}" class="form-control" placeholder="Search folders, notes, tags, devices…"
+           autocomplete="off" maxlength="200">
   </div>
+  {% if all_devices and not many_devices %}
   <label for="device_id" class="visually-hidden">Device</label>
   <select name="device_id" id="device_id" class="form-select" data-autosubmit>
     <option value="">All devices</option>
@@ -23,52 +65,96 @@
       <option value="{{ device.id }}" {% if filter_device == device.id %}selected{% endif %}>{{ device.hostname }}</option>
     {% endfor %}
   </select>
+  {% elif filter_device %}<input type="hidden" name="device_id" value="{{ filter_device }}">{% endif %}
+  <label for="sort" class="visually-hidden">Sort</label>
+  <select name="sort" id="sort" class="form-select" data-autosubmit>
+    <option value="changed" {% if sort == 'changed' %}selected{% endif %}>Last changed first</option>
+    <option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option>
+  </select>
   {% if filter_tag %}<input type="hidden" name="tag" value="{{ filter_tag }}">{% endif %}
+  {% if request.args.get('deep') == '1' %}<input type="hidden" name="deep" value="1">{% endif %}
   <noscript><button type="submit" class="btn btn-outline-secondary">Apply</button></noscript>
-  {% if filter_tag or filter_device %}
-    <a href="{{ url_for('notes.list_notes', clear=1) }}" class="btn btn-ghost"><i class="bi bi-x-lg" aria-hidden="true"></i> Clear filters</a>
+  {% if filter_tag or filter_device or search %}
+    <a href="{{ url_for('notes.list_notes', clear=1, folder=folder or None) }}" class="btn btn-ghost"><i class="bi bi-x-lg" aria-hidden="true"></i> Clear filters</a>
   {% endif %}
-  <span class="result-count" id="noteCount" aria-live="polite">{{ notes|length }} notes</span>
+  <span class="result-count" id="noteCount" aria-live="polite">
+    {%- if folder_total %}{{ folder_total }} folder{{ 's' if folder_total != 1 }}, {% endif -%}
+    {{ note_count }} note{{ 's' if note_count != 1 }}{% if search %} match "{{ search }}"{% endif %}</span>
 </form>
 
-{% if all_tags %}
-<nav class="chip-list mb-3" aria-label="Filter by tag">
-  <a href="{{ url_for('notes.list_notes', tag='') }}" class="chip{% if not filter_tag %} active{% endif %}"{% if not filter_tag %} aria-current="true"{% endif %}>All tags</a>
-  {% for tag in all_tags %}
-    <a href="{{ url_for('notes.list_notes', tag=tag) }}" class="chip{% if filter_tag == tag %} active{% endif %}"{% if filter_tag == tag %} aria-current="true"{% endif %}>#{{ tag }}</a>
+{% if top_tags %}
+<div class="notes-tag-row">
+<nav class="chip-list tag-filter" aria-label="Filter by tag">
+  <a href="{{ page_url(tag='') }}" class="chip{% if not filter_tag %} active{% endif %}"{% if not filter_tag %} aria-current="true"{% endif %}>All tags</a>
+  {% for tag in top_tags %}
+    <a href="{{ page_url(tag=tag) }}" class="chip{% if filter_tag == tag %} active{% endif %}"{% if filter_tag == tag %} aria-current="true"{% endif %}>#{{ tag }}</a>
   {% endfor %}
 </nav>
+{% if all_tags %}
+{# Hundreds of tags (one per client): the most used show as chips, the rest are one search away. #}
+<form method="GET" action="{{ url_for('notes.list_notes') }}" class="tags-find" role="search" aria-label="Find a tag">
+  {% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}
+  {% if search %}<input type="hidden" name="q" value="{{ search }}">{% endif %}
+  {% if filter_device %}<input type="hidden" name="device_id" value="{{ filter_device }}">{% endif %}
+  {% if sort != 'changed' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+  {% if request.args.get('deep') == '1' %}<input type="hidden" name="deep" value="1">{% endif %}
+  <label for="tagFind" class="visually-hidden">Find a tag</label>
+  <input type="search" id="tagFind" name="tag" class="form-control form-control-sm" list="tagFindList"
+         placeholder="Find a tag ({{ (all_tags | length - top_tags | length) | thousands }} more)" autocomplete="off" maxlength="40" data-autosubmit>
+  <datalist id="tagFindList">{% for tag in all_tags %}<option value="{{ tag }}">{% endfor %}</datalist>
+</form>
+{% endif %}
+</div>
 {% endif %}
 
-{% if notes %}
-<div class="note-grid" id="noteGrid">
+{% if subfolders or notes %}
+<div class="note-list panel" id="noteGrid">
+  {% for sub in subfolders %}
+  <a class="note-row note-row-folder" href="{{ url_for('notes.list_notes', folder=sub.path) }}">
+    <i class="bi bi-folder-fill note-row-icon" aria-hidden="true"></i>
+    <span class="note-row-main"><span class="note-row-title">{{ sub.name }}</span>{% if sub.where %}<span class="note-row-path">{{ sub.where }}</span>{% endif %}</span>
+    <span class="note-row-meta">{{ sub.count }} note{{ 's' if sub.count != 1 }}</span>
+  </a>
+  {% endfor %}
   {% for note in notes %}
-  <article class="note-card" data-filter-text="{{ note.filename | note_title }} {{ note.tags | join(' ') }} {{ note.excerpt }}">
-    <h2><a href="{{ url_for('notes.view_note', filename=note.filename) }}">{{ note.filename | note_title }}</a></h2>
-    <p class="excerpt">{{ note.excerpt or 'Empty note' }}</p>
-    {% if note.tags or note.device_ids %}
-    <div class="chip-list">
-      {% for tag in note.tags %}{{ ui.tag_chip(tag) }}{% endfor %}
-      {% for device_id in note.device_ids %}
+  <div class="note-row">
+    <i class="bi bi-file-earmark-text note-row-icon" aria-hidden="true"></i>
+    <div class="note-row-main">
+      <a class="note-row-title" href="{{ url_for('notes.view_note', ref=note.id) }}">{{ note.filename | note_title }}</a>
+      {% if deep and note.folder != folder %}<span class="note-row-path">{{ note.folder[(folder ~ '/')|length if folder else 0:] | replace('/', ' / ') }}</span>{% endif %}
+      <span class="note-row-excerpt">{{ note.excerpt or 'Empty note' }}</span>
+    </div>
+    <div class="note-row-chips">
+      {% for tag in note.tags[:1] %}{{ ui.tag_chip(tag) }}{% endfor %}
+      {% if note.tags | length > 1 %}<span class="chip-more" title="{{ note.tags[1:] | join(', ') }}">+{{ note.tags | length - 1 }}</span>{% endif %}
+      {% for device_id in note.device_ids[:1] %}
         {% set device = devices_by_id.get(device_id) %}
         {% if device %}{{ ui.device_chip(device) }}{% endif %}
       {% endfor %}
     </div>
-    {% endif %}
-    <div class="note-meta"><span><i class="bi bi-clock" aria-hidden="true"></i> Updated {{ note.mtime | timeago }}</span></div>
-  </article>
-  {% endfor %}
-  <div class="filter-empty panel" hidden>
-    {{ ui.empty_state('search', 'No notes match your filter') }}
+    <span class="note-row-meta">{{ note.mtime | timeago }}</span>
   </div>
+  {% endfor %}
 </div>
-{% elif filter_tag or filter_device %}
+{% if not deep and has_subfolders %}
+<p class="small mt-2 mb-0"><a href="{{ page_url(deep='1') }}"><i class="bi bi-list-nested" aria-hidden="true"></i> Show the {{ subtree_total }} notes in this folder and its subfolders as one list</a></p>
+{% elif deep and not (search or filter_tag or filter_device) %}
+<p class="small mt-2 mb-0"><a href="{{ page_url(deep=None) }}"><i class="bi bi-folder2-open" aria-hidden="true"></i> Show folders</a></p>
+{% endif %}
+{{ ui.pager(pager, 'rows' if folder_total else 'notes') }}
+{% elif filter_tag or filter_device or search %}
   <div class="panel">
-    {{ ui.empty_state('funnel', 'No notes match these filters', 'Try another tag or device.', url_for('notes.list_notes', clear=1), 'Clear filters', 'x-lg') }}
+    {{ ui.empty_state('funnel', 'No notes match these filters', 'Try another search, tag or device.', url_for('notes.list_notes', clear=1, folder=folder or None), 'Clear filters', 'x-lg') }}
+  </div>
+{% elif folder %}
+  <div class="panel">
+    {{ ui.empty_state('folder', 'This folder is empty', 'Write a note here, or move one in from its edit page.', url_for('notes.create_note', folder=folder) if can_edit else None, 'Write a note here') }}
   </div>
 {% else %}
   <div class="panel">
     {{ ui.empty_state('journal-text', 'No notes yet', 'Write runbooks, network plans and how-tos in Markdown, and link them to devices.', url_for('notes.create_note') if can_edit else None, 'Write your first note') }}
   </div>
 {% endif %}
+</div>
+</div>
 {% endblock %}

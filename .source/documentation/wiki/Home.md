@@ -26,11 +26,13 @@ PrivateGlue is a self-hosted web app for documenting your IT environment: device
 | Writing documentation | [Notes](Notes) |
 | Storing passwords, one-time codes, keys and tokens | [Credentials](Credentials) |
 | Seeing who opened or changed what | [Activity](Activity-log) |
+| A message when a warranty, certificate or password runs out | [Notifications](Notifications) |
+| Letting an AI tool look things up | [AI agents (MCP)](AI-agents) |
 | What to think about before exposing it to the internet | [Security](Security) |
 
 ## Good to know
 
 - PrivateGlue runs as one Docker container with a SQLite database. There is nothing else to install. On Proxmox VE it can also run in its own LXC container without Docker.
-- It works fully offline. It makes no calls to third parties unless you turn on an integration.
+- It works offline. It makes no calls to other services unless you turn on an integration or notifications.
 - Every account, including read-only ones, can read stored passwords. Only give accounts to people you would hand those passwords to.
 - This guide describes the latest release. The `edge` image can be ahead of it.

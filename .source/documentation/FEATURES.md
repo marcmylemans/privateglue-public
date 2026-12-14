@@ -82,11 +82,13 @@ Methods on `Feature`; leave out what you do not need. Full text in
 | `credential_viewed(credential)` | The credential page was opened. |
 | `credential_deleted(credential)` | Just before the delete. |
 | `credential_query(query, args)` | Narrow the list. Return the query. |
+| `credential_search(text)` | More places the list search looks. Return a condition on `Credential` (for your own table: `Credential.id.in_(subquery)`) or None. Any match shows the credential. |
 | `device_validate`, `device_saved(device, form, created)`, `device_viewed`, `device_deleted` | The same for devices (form saves only, not imports or syncs). |
 | `note_saved(filename, form, created)`, `note_deleted(filename)` | Notes are files; the name includes `.md`. |
 | `user_deleted(user)` | Just before a user is deleted. |
 | `audit_record(event)` | Something happened worth logging. See `backend/utils/audit.py`. |
 | `backup_files()` | Extra files for a backup: `(path, "files/<key>/...")` pairs. Keep them in `paths.feature_files_dir("<key>")` and a restore puts them back. |
+| `periodic(app)` | About once a minute in every worker, after the integration syncs. Must be quick and cope with two workers at once: claim work in the database first. |
 | `init_app(app)` | Once at start-up. |
 
 To report something for the activity log from your own routes:
@@ -131,10 +133,11 @@ never share one. Read them from `form` in `credential_saved`.
 
 | Slot | Place | Write it as |
 |---|---|---|
-| `credential_list_toolbar` | Next to the filter box | a small control |
+| `credential_list_toolbar` | Next to the search box | a small control |
 | `credential_list_th` / `credential_list_td` | A column after Username | `<th scope="col" class="d-none d-lg-table-cell">` and a matching `<td>` |
 | `credential_list_title_extra` | Right of the title | small chips or a badge |
-| `credential_list_filter_text` | Words the filter box also matches | plain text only, no tags |
+
+The list shows one page at a time (`backend/utils/paging.py`) and the search runs on the server, so a list slot is rendered for each row on the page only. Something a slot needs for every row should be read once per request, not once per row.
 
 ### Device page and form (`device`, and `cred` inside the credentials list)
 

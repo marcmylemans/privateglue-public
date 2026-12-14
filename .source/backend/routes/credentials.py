@@ -1,12 +1,14 @@
 import os
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required
+from sqlalchemy.orm import selectinload
 from backend.extensions import db
-from backend.models.credentials import Credential
+from backend.models.credentials import Credential, device_credential_link
 from backend.models.devices import Device
 from backend.utils.encryption import fernet
 from backend.utils.rbac import admin_required, editor_required, readonly_required
-from backend.utils import audit
+from backend.utils import audit, paging
+from backend.utils.device_picker import device_choices
 from backend import features
 
 credentials_bp = Blueprint("credentials", __name__, template_folder="../templates")
@@ -17,20 +19,36 @@ credentials_bp = Blueprint("credentials", __name__, template_folder="../template
 @readonly_required
 def list_credentials():
     filter_device = request.args.get("device_id", type=int)
-    all_devices = Device.query.all()
-    
+    search = paging.search_text(request.args)
+
+    # The link table has no index, so "IN (one subquery)" here, not a per-row EXISTS
+    # (.any()), which took seconds on 15,000 credentials.
+    link = device_credential_link.c
     query = Credential.query
     if filter_device:
-        query = query.join(Credential.devices).filter(Device.id == filter_device)
-    
+        query = query.filter(Credential.id.in_(
+            db.select(link.credential_id).where(link.device_id == filter_device)))
     query = features.refine("credential_query", query, request.args)
-    credentials = query.order_by(db.func.lower(Credential.title)).all()
+    if search:
+        linked = Credential.id.in_(
+            db.select(link.credential_id).join(Device, Device.id == link.device_id)
+            .where(paging.like(Device.hostname, search)))
+        query = query.filter(db.or_(
+            paging.matches_any([Credential.title, Credential.username], search),
+            linked,
+            *features.collect("credential_search", search),
+        ))
+    # One page at a time, with the linked devices loaded in one go instead of per row.
+    query = query.options(selectinload(Credential.devices))
+    page = paging.paginate(query.order_by(db.func.lower(Credential.title), Credential.id), request.args)
 
     return render_template(
         "credentials/index.html",
-        credentials=credentials,
-        all_devices=all_devices,
-        filter_device=filter_device
+        credentials=page.items,
+        pager=page,
+        search=search,
+        filter_device=filter_device,
+        has_any=bool(page.total) or db.session.query(Credential.id).first() is not None,
     )
 
 @credentials_bp.route("/credentials/clear_filters")
@@ -65,7 +83,7 @@ def _form_again(problems, cred):
     username = request.form.get("username", "").strip()
     notes = request.form.get("notes", "").strip()
     linked = [int(d) for d in request.form.getlist("devices") if d.isdigit()]
-    all_devices = Device.query.order_by(db.func.lower(Device.hostname)).all()
+    all_devices = device_choices(linked)
     if cred is None:
         page = render_template("credentials/form.html", create_mode=True, credential=None,
                                prefilled_title=title, typed={"username": username, "notes": notes},
@@ -112,7 +130,6 @@ def add_credential():
         return redirect(url_for("credentials.view_credential", id=cred.id))
 
     # Handle GET (prefill logic)
-    all_devices = Device.query.order_by(db.func.lower(Device.hostname)).all()
     device_id = request.args.get("device_id", type=int)
     default_title = ""
     linked_device_ids = []
@@ -122,6 +139,7 @@ def add_credential():
         if device:
             default_title = f"{device.hostname} login"
             linked_device_ids = [device.id]
+    all_devices = device_choices(linked_device_ids)
 
     return render_template(
         "credentials/form.html",
@@ -179,8 +197,8 @@ def edit_credential(id):
         flash(f"Credential '{cred.title}' updated.", "success")
         return redirect(url_for("credentials.view_credential", id=cred.id))
 
-    all_devices = Device.query.order_by(db.func.lower(Device.hostname)).all()
     linked_device_ids = [d.id for d in cred.devices]
+    all_devices = device_choices(linked_device_ids)
 
     return render_template(
         "credentials/form.html",

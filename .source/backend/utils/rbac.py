@@ -8,7 +8,7 @@ def role_required(*roles):
         @wraps(f)
         def wrapped(*args, **kwargs):
             if not current_user.is_authenticated:
-                flash("You must be logged in to access this page.", "danger")
+                flash("Sign in to open this page.", "danger")
                 return redirect(url_for("auth.login", next=request.url))
 
             if current_user.role not in roles:

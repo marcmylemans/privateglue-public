@@ -80,7 +80,7 @@
 </div>
 
 <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2" aria-label="Pages">
-  <span class="small text-body-secondary">Showing {{ first }} to {{ last }} of {{ total }} entr{{ 'y' if total == 1 else 'ies' }}. Kept for 12 months.</span>
+  <span class="small text-body-secondary">Showing {{ first }} to {{ last }} of {{ total | thousands }} entr{{ 'y' if total == 1 else 'ies' }}. Kept for 12 months.</span>
   <div class="d-flex gap-2">
     {% if page > 1 %}
       <a class="btn btn-outline-secondary" href="{{ url_for('audit.activity', **filter_args(page=page - 1)) }}" rel="prev"><i class="bi bi-chevron-left" aria-hidden="true"></i> Newer</a>

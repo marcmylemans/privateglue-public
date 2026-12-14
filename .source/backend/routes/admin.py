@@ -191,7 +191,8 @@ def about_page():
 
     user_count = User.query.count()
     device_count = Device.query.count()
-    note_count = len([f for f in os.listdir(paths.NOTES_DIR) if f.endswith(".md")])
+    from backend.routes.notes import note_entries
+    note_count = len(note_entries())
     credential_count = Credential.query.count()
 
     version = get_app_version()

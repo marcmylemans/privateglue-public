@@ -1,0 +1,3 @@
+<a class="nav-link{% if request.blueprint == 'notifications' %} active{% endif %}" href="{{ url_for('notifications.settings_page') }}"{% if request.blueprint == 'notifications' %} aria-current="page"{% endif %}>
+  <i class="bi bi-bell" aria-hidden="true"></i><span>Notifications</span>
+</a>

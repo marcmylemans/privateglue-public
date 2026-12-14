@@ -6,7 +6,7 @@
     <h1 class="page-title">
       {%- if icon %}<i class="bi bi-{{ icon }} page-title-icon" aria-hidden="true"></i>{% endif -%}
       {{ title }}
-      {%- if count is not none %} <span class="count-pill" aria-label="{{ count }} items">{{ count }}</span>{% endif -%}
+      {%- if count is not none %} <span class="count-pill" aria-label="{{ count }} items">{{ count | thousands }}</span>{% endif -%}
     </h1>
     {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
   </div>
@@ -90,30 +90,77 @@
 <span class="role-badge {{ s[1] }}"><i class="bi bi-{{ s[0] }}" aria-hidden="true"></i>{{ 'Read-only' if role == 'readonly' else role | capitalize }}</span>
 {%- endmacro %}
 
-{% macro device_checklist(all_devices, selected_ids, name='devices', id='deviceChecklist') -%}
-<div class="checklist" id="{{ id }}">
+{% macro device_checklist(linked_devices, selected_ids, name='devices', id='deviceChecklist') -%}
+{# The linked devices, ticked, and a search that adds others (backend/utils/device_picker.py).
+   With nothing typed the search shows the first devices by name. #}
+<div class="checklist device-picker" id="{{ id }}" data-device-picker="{{ url_for('devices.lookup_devices') }}" data-picker-name="{{ name }}">
   <div class="checklist-toolbar">
-    <i class="bi bi-funnel" aria-hidden="true"></i>
-    <label for="{{ id }}-filter" class="visually-hidden">Filter devices</label>
-    <input type="search" id="{{ id }}-filter" class="form-control form-control-sm" placeholder="Filter devices…" data-checklist-filter="#{{ id }}">
+    <i class="bi bi-search" aria-hidden="true"></i>
+    <label for="{{ id }}-filter" class="visually-hidden">Search devices by name, IP address or type</label>
+    <input type="search" id="{{ id }}-filter" class="form-control form-control-sm" placeholder="Search devices…" autocomplete="off" maxlength="200" aria-controls="{{ id }}-items">
     <span class="checklist-count small text-body-secondary" aria-live="polite"></span>
   </div>
-  <div class="checklist-items">
-    {% for device in all_devices %}
-      <label class="checklist-item" data-filter-text="{{ device.hostname }} {{ device.ip_address or '' }} {{ device.device_type or '' }}">
+  <div class="checklist-items" id="{{ id }}-items">
+    {% for device in linked_devices %}
+      <label class="checklist-item" data-device-id="{{ device.id }}">
         <input class="form-check-input" type="checkbox" name="{{ name }}" value="{{ device.id }}" {% if device.id in selected_ids %}checked{% endif %}>
         <i class="bi bi-{{ device.device_type | device_icon }} text-body-secondary" aria-hidden="true"></i>
         <span class="flex-grow-1">{{ device.hostname }}</span>
         {% if device.ip_address %}<span class="mono small text-body-secondary">{{ device.ip_address }}</span>{% endif %}
       </label>
-    {% else %}
-      <p class="text-body-secondary small m-2">No devices yet. <a href="{{ url_for('devices.add_device') }}">Add one first.</a></p>
     {% endfor %}
-    <p class="checklist-empty text-body-secondary small m-2" hidden>No devices match.</p>
+    <p class="picker-status text-body-secondary small m-2" aria-live="polite">Loading devices…</p>
+    <p class="picker-none text-body-secondary small m-2" hidden>No devices yet. <a href="{{ url_for('devices.add_device') }}">Add one first.</a></p>
+    <noscript><p class="text-body-secondary small m-2">Turn on JavaScript to link more devices.</p></noscript>
   </div>
 </div>
 {%- endmacro %}
 
 {% macro password_feedback(id, min_length=8, hint=None) -%}
 <div id="{{ id }}" class="form-text pw-feedback" aria-live="polite">{{ hint or 'At least ' ~ min_length ~ ' characters.' }}</div>
+{%- endmacro %}
+
+{% macro pager(p, noun='items') -%}
+{# Page links under a long list. ``p`` is a backend.utils.paging.Page. #}
+{% if p.total %}
+<nav class="pager" aria-label="Pages">
+  <span class="pager-info small text-body-secondary">Showing {{ p.first }} to {{ p.last }} of {{ p.total | thousands }} {{ noun }}</span>
+  {% if p.pages > 1 %}
+  <ul class="pagination pagination-sm mb-0">
+    <li class="page-item{% if not p.has_prev %} disabled{% endif %}">
+      {% if p.has_prev %}<a class="page-link" href="{{ page_url(page=p.page - 1) }}" rel="prev" aria-label="Previous page"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+      {% else %}<span class="page-link" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>{% endif %}
+    </li>
+    {% for number in p.numbers() %}
+      {% if number is none %}
+        <li class="page-item disabled"><span class="page-link">…</span></li>
+      {% elif number == p.page %}
+        <li class="page-item active" aria-current="page"><span class="page-link">{{ number }}</span></li>
+      {% else %}
+        <li class="page-item"><a class="page-link" href="{{ page_url(page=number) }}" aria-label="Page {{ number }}">{{ number }}</a></li>
+      {% endif %}
+    {% endfor %}
+    <li class="page-item{% if not p.has_next %} disabled{% endif %}">
+      {% if p.has_next %}<a class="page-link" href="{{ page_url(page=p.page + 1) }}" rel="next" aria-label="Next page"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+      {% else %}<span class="page-link" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>{% endif %}
+    </li>
+  </ul>
+  {% endif %}
+  <div class="dropdown pager-size">
+    <button class="btn btn-ghost btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">{{ p.per_page }} per page</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+      {% for size in PAGE_SIZES %}
+      <li><a class="dropdown-item{% if size == p.per_page %} active{% endif %}" href="{{ page_url(per_page=size) }}"{% if size == p.per_page %} aria-current="true"{% endif %}>{{ size }} per page</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro keep_args(skip=()) -%}
+{# Hidden fields for the current filters, so a search form does not drop them. #}
+{% for key, value in request.args.items() if key not in skip and key not in ('q', 'page') %}
+<input type="hidden" name="{{ key }}" value="{{ value }}">
+{% endfor %}
 {%- endmacro %}

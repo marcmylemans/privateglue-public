@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import '_macros.html' as ui %}
-{% block title %}{{ 'New note' if create_mode else 'Edit ' ~ (filename | note_title) }} · {{ APP_NAME }}{% endblock %}
+{% block title %}{{ 'New note' if create_mode else 'Edit ' ~ note.title }} · {{ APP_NAME }}{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/highlight/github.min.css') }}" data-hl-theme="light">
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/highlight/github-dark.min.css') }}" data-hl-theme="dark">
@@ -8,9 +8,13 @@
 
 {% block breadcrumb %}
   {% if create_mode %}
-    {{ ui.breadcrumbs([('Notes', url_for('notes.list_notes')), ('New note', None)]) }}
+    {% set ns = namespace(crumbs=[('Notes', url_for('notes.list_notes'))], acc=[]) %}
+    {% for part in (folder.split('/') if folder else []) %}{% set ns.acc = ns.acc + [part] %}{% set ns.crumbs = ns.crumbs + [(part, url_for('notes.list_notes', folder=ns.acc | join('/')))] %}{% endfor %}
+    {{ ui.breadcrumbs(ns.crumbs + [('New note', None)]) }}
   {% else %}
-    {{ ui.breadcrumbs([('Notes', url_for('notes.list_notes')), (filename | note_title, url_for('notes.view_note', filename=filename)), ('Edit', None)]) }}
+    {% set ns = namespace(crumbs=[('Notes', url_for('notes.list_notes'))], acc=[]) %}
+    {% for part in note.folder_parts %}{% set ns.acc = ns.acc + [part] %}{% set ns.crumbs = ns.crumbs + [(part, url_for('notes.list_notes', folder=ns.acc | join('/')))] %}{% endfor %}
+    {{ ui.breadcrumbs(ns.crumbs + [(note.title, url_for('notes.view_note', ref=note.id)), ('Edit', None)]) }}
   {% endif %}
 {% endblock %}
 
@@ -18,21 +22,30 @@
 <form method="post" id="noteForm">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-  {% call ui.page_header('New note' if create_mode else 'Edit ' ~ (filename | note_title), icon='pencil-square') %}
-    <a href="{{ url_for('notes.list_notes') if create_mode else url_for('notes.view_note', filename=filename) }}" class="btn btn-outline-secondary">Cancel</a>
+  {% call ui.page_header('New note' if create_mode else 'Edit ' ~ note.title, icon='pencil-square') %}
+    <a href="{{ url_for('notes.list_notes', folder=folder or None) if create_mode else url_for('notes.view_note', ref=note.id) }}" class="btn btn-outline-secondary">Cancel</a>
     <button type="submit" class="btn btn-primary" title="Save (Ctrl+S)"><i class="bi bi-check-lg" aria-hidden="true"></i> {{ 'Create note' if create_mode else 'Save' }}</button>
   {% endcall %}
 
   <div class="row g-3">
     <div class="col-xl-9">
-      {% if create_mode %}
       <div class="panel panel-body">
-        <label for="filename" class="form-label">Title</label>
-        <input type="text" class="form-control form-control-lg" name="filename" id="filename" required maxlength="120"
-               value="{{ filename | note_title }}" placeholder="e.g. proxmox-cluster-setup" autofocus aria-describedby="filenameHelp" autocomplete="off">
-        <div id="filenameHelp" class="form-text">Also used as the file name. Letters, numbers, spaces, dashes and underscores.</div>
+        <div class="row g-3">
+          <div class="col-md-7">
+            <label for="filename" class="form-label">Title</label>
+            <input type="text" class="form-control form-control-lg" name="filename" id="filename" required maxlength="120"
+                   value="{{ filename | note_title }}" placeholder="e.g. proxmox-cluster-setup" {% if create_mode %}autofocus {% endif %}aria-describedby="filenameHelp" autocomplete="off">
+            <div id="filenameHelp" class="form-text">Also used as the file name. Letters, numbers, spaces, dashes and underscores.</div>
+          </div>
+          <div class="col-md-5">
+            <label for="folder" class="form-label">Folder</label>
+            <input type="text" class="form-control form-control-lg" name="folder" id="folder" maxlength="120" list="folderList"
+                   value="{{ folder }}" placeholder="Not in a folder" aria-describedby="folderHelp" autocomplete="off">
+            <datalist id="folderList">{% for path in all_folders %}<option value="{{ path }}">{% endfor %}</datalist>
+            <div id="folderHelp" class="form-text">Pick one or type a new one, for example Clients/Acme. Change it to move the note.</div>
+          </div>
+        </div>
       </div>
-      {% endif %}
 
       <div class="panel">
         <div class="editor-tabs nav nav-pills p-2 gap-1 border-bottom" role="tablist" aria-label="Editor view">
@@ -57,14 +70,18 @@
     <div class="col-xl-3">
       <div class="panel">
         <div class="panel-body">
+          <div data-tags-section>
+          {% set tags_more = all_tags | length > suggested_tags | length %}
           <label for="tags" class="form-label">Tags</label>
-          <input type="text" class="form-control" name="tags" id="tags" value="{{ tags }}" placeholder="network, proxmox" autocomplete="off" aria-describedby="tagsHelp">
-          <div id="tagsHelp" class="form-text">Separate tags with commas.</div>
-          {% if all_tags %}
-          <div class="tag-suggestions" aria-label="Existing tags">
-            {% for tag in all_tags %}<button type="button" class="chip chip-tag" data-add-tag="{{ tag }}" aria-label="Add tag {{ tag }}">+ {{ tag }}</button>{% endfor %}
+          <input type="text" class="form-control" name="tags" id="tags" value="{{ tags }}" placeholder="network, proxmox" autocomplete="off" aria-describedby="tagsHelp" data-tags-input>
+          <div id="tagsHelp" class="form-text">Separate tags with commas.{% if tags_more %} Start typing to find any of your {{ all_tags | length | thousands }} tags.{% endif %}</div>
+          {% if suggested_tags %}
+          <div class="tag-suggestions" aria-label="Suggested tags" data-tags-suggestions aria-live="polite">
+            {% for tag in suggested_tags %}<button type="button" class="chip chip-tag" data-tags-add="{{ tag }}" aria-label="Add tag {{ tag }}">+ {{ tag }}</button>{% endfor %}
           </div>
+          {% if tags_more %}<script type="application/json" nonce="{{ csp_nonce }}" data-tags-known>{{ all_tags | tojson }}</script>{% endif %}
           {% endif %}
+          </div>
         </div>
         <div class="panel-body border-top">
           <label class="form-label" for="noteDevices-filter">Linked devices</label>
@@ -78,22 +95,4 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/highlight/highlight.min.js') }}"></script>
-<script nonce="{{ csp_nonce }}">
-  (function () {
-    var input = document.getElementById('tags');
-    function current() { return input.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean); }
-    function sync() {
-      var have = current().map(function (t) { return t.toLowerCase(); });
-      document.querySelectorAll('[data-add-tag]').forEach(function (b) { b.hidden = have.indexOf(b.getAttribute('data-add-tag').toLowerCase()) !== -1; });
-    }
-    document.querySelectorAll('[data-add-tag]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var tags = current(); tags.push(btn.getAttribute('data-add-tag'));
-        input.value = tags.join(', ');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    });
-    input.addEventListener('input', sync); sync();
-  })();
-</script>
 {% endblock %}

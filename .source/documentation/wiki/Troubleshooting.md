@@ -52,7 +52,7 @@ In Dockge or Portainer, add `SECRET_KEY` to the stack's environment.
 
 **A scan finds devices but no MAC addresses.** That needs the host network. See [Network scan](Network-scan).
 
-**A scan finds nothing.** Check the network you entered. From the server, test that the network is reachable at all: `docker compose exec privateglue ping -c 1 <an address in that network>`.
+**A scan finds nothing.** Check the network you entered. If PrivateGlue runs in Docker inside an unprivileged LXC (for example on Proxmox), update to the latest image: older images could not ping there. From the server, test that the network is reachable at all: `docker compose exec privateglue ping -c 1 <an address in that network>`.
 
 **The probe says the server refused the API key.** Copy the key again from **Devices > Discovered**. A new key may have been created since.
 

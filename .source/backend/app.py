@@ -90,6 +90,13 @@ with open(os.path.join(paths.DATA_DIR, ".init.lock"), "w") as _init_lock:
             upgrade_feature_columns()
             db.create_all()
             initialize_default_users()
+            # Every note has a fixed id in its meta file, and attachments and the activity
+            # log point at notes by that id (older installs used the file name). Inside the
+            # lock, so two workers never give the same note two different ids.
+            from backend.utils import note_index
+            from backend.routes import notes as notes_routes
+            note_index.ensure_ids(paths.NOTES_DIR)
+            notes_routes.migrate_note_refs()
     finally:
         fcntl.flock(_init_lock, fcntl.LOCK_UN)
 

@@ -1,7 +1,8 @@
 import os
 import io, csv
 import ipaddress
-from backend.utils import audit
+from backend.utils import audit, paging
+from backend.utils.device_picker import LOOKUP_LIMIT, device_choices
 from backend import features
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, Response, jsonify, abort, current_app
 from datetime import datetime
@@ -19,6 +20,10 @@ from requests.exceptions import HTTPError
 from werkzeug.utils import secure_filename
 
 
+# More distinct locations than this (an MSP with one per client) and the list filters by a
+# type-to-find box instead of a dropdown.
+LOCATION_SELECT_MAX = 50
+
 devices_bp = Blueprint("devices", __name__, template_folder="../templates")
 
 # --- ROUTES ---
@@ -30,6 +35,39 @@ def clear_filters():
     session.pop("filter_type", None)
     session.pop("filter_location", None)
     return redirect(url_for("devices.list_devices"))
+
+
+@devices_bp.route("/devices/lookup")
+@login_required
+@readonly_required
+def lookup_devices():
+    """Devices whose name or IP address contains ``q`` (the first ones by name when ``q``
+    is empty), for the device box on the credential and note forms. See
+    backend/utils/device_picker.py."""
+    text = paging.search_text(request.args)
+    query = Device.query
+    if text:
+        query = query.filter(paging.matches_any([Device.hostname, Device.ip_address, Device.device_type], text))
+    query = query.order_by(db.func.lower(Device.hostname), Device.id)
+    found = query.limit(LOOKUP_LIMIT + 1).all()
+    from backend.app_setup import device_icon_name  # app_setup imports this module
+    address = features.get("address")
+    out = []
+    for device in found[:LOOKUP_LIMIT]:
+        item = {"id": device.id, "hostname": device.hostname, "ip": device.ip_address or "",
+                "type": device.device_type or "", "icon": device_icon_name(device.device_type)}
+        if address is not None:
+            found_here = address.suggestions([device])
+            item["addresses"] = found_here[0][1] if found_here else []
+        out.append(item)
+    return jsonify({"devices": out, "more": len(found) > LOOKUP_LIMIT})
+
+
+# What the device list search looks in, and the columns it can sort on.
+SEARCH_COLUMNS = (Device.hostname, Device.ip_address, Device.mac_address, Device.device_type,
+                  Device.operating_system, Device.os_version, Device.location)
+SORT_COLUMNS = {"hostname": Device.hostname, "ip": Device.ip_address, "type": Device.device_type,
+                "os": Device.operating_system, "location": Device.location}
 
 
 @devices_bp.route("/devices")
@@ -61,7 +99,18 @@ def list_devices():
     if filter_location:
         query = query.filter(Device.location == filter_location)
 
-    devices = query.order_by(db.func.lower(Device.hostname)).all()
+    search = paging.search_text(request.args)
+    if search:
+        query = query.filter(paging.matches_any(SEARCH_COLUMNS, search))
+
+    sort = request.args.get("sort") if request.args.get("sort") in SORT_COLUMNS else "hostname"
+    descending = request.args.get("dir") == "desc"
+    column = SORT_COLUMNS[sort]
+    key = db.func.lower(column)
+    # Empty values last either way, like the old in-page sort; id keeps pages stable.
+    order = [db.case((db.func.coalesce(column, "") == "", 1), else_=0),
+             key.desc() if descending else key.asc(), Device.id]
+    page = paging.paginate(query.order_by(*order), request.args)
 
     all_types = db.session.query(Device.device_type).distinct().all()
     all_locations = db.session.query(Device.location).distinct().all()
@@ -74,11 +123,17 @@ def list_devices():
 
     return render_template(
         "devices/index.html",
-        devices=devices,
+        devices=page.items,
+        pager=page,
+        search=search,
+        sort=sort,
+        descending=descending,
+        has_any=bool(page.total) or db.session.query(Device.id).first() is not None,
         filter_type=filter_type,
         filter_location=filter_location,
         all_types=sorted(t[0] for t in all_types if t[0]),
         all_locations=sorted(l[0] for l in all_locations if l[0]),
+        location_select_max=LOCATION_SELECT_MAX,
         discovered_count=discovered_count
     )
 
@@ -309,8 +364,8 @@ def add_credential(id):
     defaults.notes    = ""
     defaults.devices  = [device]                # pre-select this device
 
-    # fetch all devices for the multi-select
-    all_devices = Device.query.order_by(Device.hostname).all()
+    # the devices for the "Used on devices" box (every device, or the linked ones on a big install)
+    all_devices = device_choices([device.id])
     return render_template(
         "credentials/form.html",
         device=device,
@@ -395,12 +450,12 @@ def import_devices():
                 db.session.add(device)
                 created += 1
             db.session.commit()
-            flash(f'Successfully imported {created} devices (with mapping).', 'success')
+            flash(f'Imported {created} devices.', 'success')
             return redirect(url_for('devices.list_devices'))
 
         file = request.files.get('csvfile')
         if not file or not file.filename.endswith('.csv'):
-            flash('Please upload a valid .csv file', 'danger')
+            flash('Choose a .csv file.', 'danger')
             return redirect(request.url)
 
         # Try to decode with utf-8, fallback to utf-16 or latin-1
@@ -412,7 +467,7 @@ def import_devices():
             except UnicodeDecodeError:
                 decoded = None
         if decoded is None:
-            flash('Could not decode CSV file. Please ensure it is saved as UTF-8, UTF-16, or Latin-1.', 'danger')
+            flash('Could not read the CSV file. Save it as UTF-8, UTF-16 or Latin-1 and try again.', 'danger')
             return redirect(request.url)
 
         stream = io.StringIO(decoded)
@@ -445,7 +500,7 @@ def import_devices():
             created += 1
 
         db.session.commit()
-        flash(f'Successfully imported {created} devices.', 'success')
+        flash(f'Imported {created} devices.', 'success')
         return redirect(url_for('devices.list_devices'))
 
     # GET → render upload/download form

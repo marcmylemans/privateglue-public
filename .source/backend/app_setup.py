@@ -16,7 +16,7 @@ from backend import features
 from backend.extensions import csrf, db
 from backend.models.credentials import Credential
 from backend.models.devices import Device
-from backend.utils import paths
+from backend.utils import paging, paths
 
 
 DEVICE_TYPE_ICONS = {
@@ -47,6 +47,11 @@ def register_blueprints(app):
     features.init_app(app)
 
 
+def device_icon_name(device_type):
+    """The Bootstrap icon name for a device type ("hdd-rack"), "box" when unknown."""
+    return DEVICE_TYPE_ICONS.get((device_type or "").lower().replace(" ", ""), "box")
+
+
 def register_template_helpers(app):
     @app.context_processor
     def inject_globals():
@@ -64,7 +69,7 @@ def register_template_helpers(app):
 
     @app.template_filter("device_icon")
     def device_icon_filter(device_type):
-        return DEVICE_TYPE_ICONS.get((device_type or "").lower().replace(" ", ""), "box")
+        return device_icon_name(device_type)
 
 
     @app.template_filter("type_label")
@@ -94,6 +99,15 @@ def register_template_helpers(app):
                 return f"{n} {unit}{'s' if n != 1 else ''} ago"
         return "just now"
 
+
+    @app.template_filter("thousands")
+    def thousands_filter(value):
+        """15162 -> "15,162", so counts on big installs read at a glance. Anything that is
+        not a whole number is shown as it is."""
+        try:
+            return f"{int(value):,}"
+        except (TypeError, ValueError):
+            return value
 
     @app.template_filter("highlight")
     def highlight_filter(text, query):
@@ -135,62 +149,69 @@ def _note_snippet(text, query=None, width=140):
 
 
 def _load_notes_with_meta():
-    from backend.routes.notes import load_metadata
+    """Every note with its text, in every folder, for the search page."""
+    from backend.routes import notes as notes_routes
     notes = []
-    if not os.path.isdir(paths.NOTES_DIR):
-        return notes
-    for filename in os.listdir(paths.NOTES_DIR):
-        if not filename.endswith(".md"):
-            continue
-        path = os.path.join(paths.NOTES_DIR, filename)
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                content = f.read()
-        except OSError:
-            continue
-        meta = load_metadata(filename)
+    for e in notes_routes.note_entries():
         notes.append({
-            "filename": filename,
-            "content": content,
-            "tags": meta.get("tags", []),
-            "device_ids": meta.get("device_ids", []),
-            "mtime": os.path.getmtime(path),
+            "id": e.id,
+            "filename": e.filename,
+            "folder": e.folder,
+            "content": notes_routes._note_text(e.path),
+            "tags": e.tags,
+            "device_ids": e.device_ids,
+            "mtime": e.mtime,
         })
     return notes
+
+
+#: How many results of each kind the search page shows. The rest is one click away in the
+#: paged device and credential lists; a broad term no longer builds a page of thousands.
+SEARCH_LIMIT = 25
+#: How many recent devices, credentials and notes the dashboard lists.
+DASHBOARD_RECENT = 5
 
 
 def register_core_routes(app):
     @app.route("/")
     @login_required
     def index():
-        devices = Device.query.all()
-        notes = _load_notes_with_meta()
+        # Counts come from the database and the notes index: at MSP size (15,000 devices,
+        # 2,000 notes) loading every device and reading every note took most of a second.
+        from backend.routes import notes as notes_routes
+        device_count = Device.query.count()
         credential_count = Credential.query.count()
-
+        location_count = (db.session.query(db.func.count(db.distinct(Device.location)))
+                          .filter(Device.location.isnot(None), Device.location != "").scalar() or 0)
         by_type = {}
-        for d in devices:
-            key = d.device_type or "Other"
-            by_type[key] = by_type.get(key, 0) + 1
+        for device_type, count in (db.session.query(Device.device_type, db.func.count(Device.id))
+                                   .group_by(Device.device_type)):
+            key = device_type or "Other"
+            by_type[key] = by_type.get(key, 0) + count
         type_breakdown = sorted(by_type.items(), key=lambda kv: (-kv[1], kv[0]))
 
-        devices_by_id = {d.id: d for d in devices}
-        recent_notes = []
-        for n in sorted(notes, key=lambda n: n["mtime"], reverse=True)[:5]:
-            recent_notes.append({
-                "filename": n["filename"],
-                "mtime": n["mtime"],
-                "devices": [devices_by_id[i] for i in n["device_ids"] if i in devices_by_id],
-            })
+        notes = notes_routes.note_entries()   # names, dates and links, from the index
+        newest = sorted(notes, key=lambda n: n.mtime, reverse=True)[:DASHBOARD_RECENT]
+        linked_ids = {i for n in newest for i in n.device_ids}
+        devices_by_id = ({d.id: d for d in Device.query.filter(Device.id.in_(linked_ids))}
+                         if linked_ids else {})
+        recent_notes = [{
+            "id": n.id,
+            "filename": n.filename,
+            "folder": n.folder,
+            "mtime": n.mtime,
+            "devices": [devices_by_id[i] for i in n.device_ids if i in devices_by_id],
+        } for n in newest]
 
-        recent_devices = Device.query.order_by(Device.id.desc()).limit(5).all()
-        recent_credentials = Credential.query.order_by(Credential.id.desc()).limit(5).all()
+        recent_devices = Device.query.order_by(Device.id.desc()).limit(DASHBOARD_RECENT).all()
+        recent_credentials = Credential.query.order_by(Credential.id.desc()).limit(DASHBOARD_RECENT).all()
 
         return render_template(
             "dashboard.html",
-            device_count=len(devices),
+            device_count=device_count,
             note_count=len(notes),
             credential_count=credential_count,
-            location_count=len({d.location for d in devices if d.location}),
+            location_count=location_count,
             type_breakdown=type_breakdown,
             recent_devices=recent_devices,
             recent_credentials=recent_credentials,
@@ -202,10 +223,11 @@ def register_core_routes(app):
     def search():
         query = request.args.get("q", "").strip()
         device_results, note_results, credential_results = [], [], []
+        device_total = note_total = credential_total = 0
 
         if query:
             like = f"%{query}%"
-            device_results = Device.query.filter(
+            device_query = Device.query.filter(
                 db.or_(
                     Device.hostname.ilike(like),
                     Device.ip_address.ilike(like),
@@ -215,25 +237,37 @@ def register_core_routes(app):
                     Device.location.ilike(like),
                     Device.serial_number.ilike(like),
                 )
-            ).order_by(Device.hostname).all()
+            )
+            device_total = device_query.count()
+            device_results = device_query.order_by(Device.hostname).limit(SEARCH_LIMIT).all()
 
-            credential_results = Credential.query.filter(
+            credential_query = Credential.query.filter(
                 db.or_(Credential.title.ilike(like), Credential.username.ilike(like), Credential.address.ilike(like))
-            ).order_by(Credential.title).all()
+            )
+            credential_total = credential_query.count()
+            credential_results = credential_query.order_by(Credential.title).limit(SEARCH_LIMIT).all()
 
+            # Notes are files: each one is still read to match its text, but only the ones
+            # shown get a snippet, and the page holds at most SEARCH_LIMIT of them.
             q = query.lower()
+            hits = []
             for n in _load_notes_with_meta():
                 title_hit = q in n["filename"].lower()
                 tag_hit = any(q in t.lower() for t in n["tags"])
                 body_hit = q in n["content"].lower()
                 if title_hit or tag_hit or body_hit:
-                    note_results.append({
-                        "filename": n["filename"],
-                        "tags": n["tags"],
-                        "snippet": _note_snippet(n["content"], query if body_hit else None),
-                        "rank": 0 if title_hit else (1 if tag_hit else 2),
-                    })
-            note_results.sort(key=lambda n: (n["rank"], n["filename"]))
+                    rank = 0 if title_hit else (1 if tag_hit else 2)
+                    hits.append((rank, n["filename"].lower(), n["folder"].lower(), n, body_hit))
+            hits.sort(key=lambda h: h[:3])
+            note_total = len(hits)
+            note_results = [{
+                "id": n["id"],
+                "folder": n["folder"],
+                "filename": n["filename"],
+                "tags": n["tags"],
+                "snippet": _note_snippet(n["content"], query if body_hit else None),
+                "rank": rank,
+            } for rank, _name, _folder, n, body_hit in hits[:SEARCH_LIMIT]]
 
         return render_template(
             "search.html",
@@ -241,7 +275,10 @@ def register_core_routes(app):
             devices=device_results,
             notes=note_results,
             credentials=credential_results,
-            total=len(device_results) + len(note_results) + len(credential_results),
+            device_total=device_total,
+            note_total=note_total,
+            credential_total=credential_total,
+            total=device_total + note_total + credential_total,
         )
 
 
@@ -249,4 +286,5 @@ def setup(app):
     """Everything above, in the order it has to happen."""
     register_blueprints(app)
     register_template_helpers(app)
+    paging.init_app(app)
     register_core_routes(app)

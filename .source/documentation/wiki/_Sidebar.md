@@ -17,6 +17,8 @@
 - [Notes](Notes)
 - [Credentials](Credentials)
 - [Activity](Activity-log)
+- [Notifications](Notifications)
+- [AI agents (MCP)](AI-agents)
 
 **Help**
 - [What's new](Changelog)

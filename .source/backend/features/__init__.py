@@ -166,6 +166,20 @@ def problems(hook, *args, **kwargs):
     return found
 
 
+def collect(hook, *args, **kwargs):
+    """Ask every feature for one value each. Returns the answers that are not None."""
+    found = []
+    for feature in all_features():
+        try:
+            value = getattr(feature, hook)(*args, **kwargs)
+        except Exception as exc:
+            _failed(feature, hook, exc)
+            continue
+        if value is not None:
+            found.append(value)
+    return found
+
+
 def refine(hook, value, *args, **kwargs):
     """Pass a value (a database query, for example) through every feature in turn."""
     for feature in all_features():

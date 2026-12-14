@@ -147,13 +147,23 @@ class PasswordAgeFeature(Feature):
     keep = KEEP
 
     # --- data for templates ------------------------------------------------------------------
-    def _rows(self):
-        """Every row by credential id, read once per request (the list page asks per row)."""
+    def _rows(self, credential_id):
+        """Rows by credential id for the credentials this request shows, read in one query
+        for the whole page (the list page asks per row; see paging.ids_on_page). A
+        credential without a row maps to None."""
+        from backend.utils import paging
         cache = getattr(request, "_password_age_rows", None) if has_request_context() else None
         if cache is None:
-            cache = {row.credential_id: row for row in PasswordAge.query.all()}
+            cache = {}
             if has_request_context():
                 request._password_age_rows = cache
+        if credential_id not in cache:
+            wanted = {i for i in paging.ids_on_page(Credential, credential_id) if i not in cache}
+            for i in wanted:
+                cache[i] = None
+            for chunk in paging.in_chunks(wanted):
+                for row in PasswordAge.query.filter(PasswordAge.credential_id.in_(chunk)):
+                    cache[row.credential_id] = row
         return cache
 
     def row(self, credential):
@@ -169,22 +179,37 @@ class PasswordAgeFeature(Feature):
         return (row.remind_days or 0) if row else 0
 
     def is_due(self, credential):
-        return is_due_row(self._rows().get(credential.id))
+        return is_due_row(self._rows(credential.id).get(credential.id))
+
+    @staticmethod
+    def _due_at_sql():
+        """changed_at + remind_days, worked out by SQLite, as 'YYYY-MM-DD HH:MM:SS'."""
+        offset = db.literal("+") + db.cast(PasswordAge.remind_days, db.String) + db.literal(" days")
+        return db.func.datetime(PasswordAge.changed_at, offset)
+
+    def _due_query(self, now=None):
+        """Rows due for renewal, filtered by the database: with a reminder on most of
+        15,000 credentials, loading every row to check it in Python made the dashboard slow."""
+        now_text = _store(now or utcnow()).strftime("%Y-%m-%d %H:%M:%S")
+        return PasswordAge.query.filter(PasswordAge.changed_at.isnot(None), PasswordAge.remind_days > 0,
+                                        self._due_at_sql() <= now_text)
 
     def due_ids(self, now=None):
-        now = now or utcnow()
-        rows = PasswordAge.query.filter(PasswordAge.changed_at.isnot(None), PasswordAge.remind_days > 0).all()
-        return [row.credential_id for row in rows if is_due_row(row, now)]
+        return [cid for (cid,) in self._due_query(now).with_entities(PasswordAge.credential_id)]
 
-    def due_credentials(self):
-        """Due credentials, most overdue first: a list of (credential, 'due ... ago' text)."""
+    def due_count(self, now=None):
+        return self._due_query(now).count()
+
+    def due_credentials(self, limit=None):
+        """Due credentials, most overdue first: a list of (credential, 'due ... ago' text).
+        ``limit`` keeps only the first ones (the dashboard shows five)."""
         now = utcnow()
-        rows = PasswordAge.query.filter(PasswordAge.changed_at.isnot(None), PasswordAge.remind_days > 0).all()
-        due = sorted((r for r in rows if is_due_row(r, now)), key=lambda r: (due_at(r), r.credential_id))
-        if not due:
-            return []
-        creds = {c.id: c for c in Credential.query.filter(Credential.id.in_([r.credential_id for r in due]))}
-        return [(creds[r.credential_id], ago(due_at(r), now)) for r in due if r.credential_id in creds]
+        query = (self._due_query(now).join(Credential, Credential.id == PasswordAge.credential_id)
+                 .with_entities(PasswordAge, Credential)
+                 .order_by(self._due_at_sql(), PasswordAge.credential_id))
+        if limit is not None:
+            query = query.limit(limit)
+        return [(cred, ago(due_at(row), now)) for row, cred in query]
 
     def history(self, credential):
         """Previous passwords, newest first, decrypted for the credential page only."""
@@ -245,6 +270,13 @@ class PasswordAgeFeature(Feature):
         if args.get("due") == "1":
             return query.filter(Credential.id.in_(self.due_ids()))
         return query
+
+    def credential_search(self, text):
+        """Searching for "renew" lists the credentials due for renewal, as the old in-page
+        filter did."""
+        if text.strip().lower() not in ("renew", "due"):
+            return None
+        return Credential.id.in_(self.due_ids())
 
 
 FEATURE = PasswordAgeFeature()

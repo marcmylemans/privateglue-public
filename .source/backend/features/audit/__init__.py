@@ -158,8 +158,8 @@ class Audit(Feature):
     def device_deleted(self, device):
         detach("device", getattr(device, "id", None))
 
-    def note_deleted(self, filename):
-        detach("note", filename)
+    def note_deleted(self, note_id):
+        detach("note", note_id)
 
     def user_deleted(self, user):
         detach("user", getattr(user, "id", None))

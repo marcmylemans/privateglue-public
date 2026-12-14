@@ -4,6 +4,7 @@ import shutil
 from backend.utils import paths
 
 ALLOWED_BACKUP_MEMBERS = ("app.db", "secret.key")
+_NOTE_DEPTH = 4    # same as note_index.MAX_DEPTH
 
 def _is_safe_member(target_dir, member_name):
     member_path = os.path.realpath(os.path.join(target_dir, member_name))
@@ -16,9 +17,41 @@ def _is_allowed_member(member_name):
     if member_name.startswith("files/"):
         # Files that features keep next to the database (attachments, for example).
         return True
+    if member_name.startswith("notes/"):
+        # Notes may sit in folders (notes/Clients/Acme/x.md), up to the same depth the app uses.
+        parts = member_name.split("/")[1:]
+        if len(parts) - 1 > _NOTE_DEPTH or any(not p or p.startswith(".") for p in parts):
+            return False
     return member_name.startswith("notes/") and (
         member_name.endswith(".md") or member_name.endswith(".meta.json")
     )
+
+
+def _write_db_snapshot(zipf, db_path):
+    """Add a consistent copy of the database. Copying the file while the app writes to it
+    could catch half a transaction; SQLite's own backup copies a clean state."""
+    import sqlite3
+    import tempfile
+
+    fd, tmp = tempfile.mkstemp(suffix=".db", dir=os.path.dirname(db_path))
+    os.close(fd)
+    try:
+        try:
+            source = sqlite3.connect(db_path)
+            target = sqlite3.connect(tmp)
+            try:
+                source.backup(target)
+            finally:
+                target.close()
+                source.close()
+        except sqlite3.DatabaseError:
+            # A damaged database is exactly what someone may want to restore over: keep the
+            # file as it is rather than refusing the backup.
+            zipf.write(db_path, arcname="app.db")
+            return
+        zipf.write(tmp, arcname="app.db")
+    finally:
+        os.remove(tmp)
 
 
 def write_backup_zip(zip_path):
@@ -32,14 +65,17 @@ def write_backup_zip(zip_path):
 
     with zipfile.ZipFile(zip_path, "w") as zipf:
         if os.path.exists(db_path):
-            zipf.write(db_path, arcname="app.db")
+            _write_db_snapshot(zipf, db_path)
         if os.path.exists(secret_path):
             zipf.write(secret_path, arcname="secret.key")
         if os.path.isdir(notes_dir):
-            for filename in os.listdir(notes_dir):
-                filepath = os.path.join(notes_dir, filename)
-                if os.path.isfile(filepath) and (filename.endswith(".md") or (filename.endswith(".meta.json"))):
-                    zipf.write(filepath, arcname=os.path.join("notes", filename))
+            # Notes in every folder, as notes/<folder>/<name>.md. Same walk as the notes
+            # pages: no hidden folders, no symlinks.
+            from backend.utils.note_index import _walk
+            for rel, entry in _walk(notes_dir):
+                name = entry.name
+                if entry.is_file(follow_symlinks=False) and (name.endswith(".md") or name.endswith(".meta.json")):
+                    zipf.write(entry.path, arcname="/".join(["notes"] + ([rel] if rel else []) + [name]))
         for feature in features.all_features():
             prefix = f"files/{feature.key}/"
             for filepath, arcname in feature.backup_files() or []:
@@ -77,9 +113,16 @@ def extract_backup_zip(zip_path, extract_to=None):
 
         notes_dir = os.path.join(temp_dir, "notes")
         if os.path.isdir(notes_dir):
-            os.makedirs(os.path.join(extract_to, "notes"), exist_ok=True)
-            for filename in os.listdir(notes_dir):
-                shutil.move(os.path.join(notes_dir, filename), os.path.join(extract_to, "notes", filename))
+            # File by file, so notes in folders land in the same folder (a folder that
+            # already exists is merged, never nested inside itself).
+            target_root = os.path.join(extract_to, "notes")
+            os.makedirs(target_root, exist_ok=True)
+            for folder, _dirs, files in os.walk(notes_dir):
+                rel = os.path.relpath(folder, notes_dir)
+                target = target_root if rel == "." else os.path.join(target_root, rel)
+                os.makedirs(target, exist_ok=True)
+                for filename in files:
+                    shutil.move(os.path.join(folder, filename), os.path.join(target, filename))
 
         # Files that features keep: put the restored set in place of the current one.
         files_dir = os.path.join(temp_dir, "files")

@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, request, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, request, session, abort, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from backend.models.users import User
@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 import os, sys, threading, time
 from backend.utils import paths
 from backend.utils import audit
+from backend.utils import setup_link
 from backend import features
 from backend.features.two_factor import service as two_factor
 
@@ -88,7 +89,7 @@ def register():
     if form.validate_on_submit():
         existing_user = User.query.filter_by(username=form.username.data).first()
         if existing_user:
-            flash("Username already exists. Please choose another.", "danger")
+            flash("That username is taken. Choose another one.", "danger")
             return render_template("auth/register.html", form=form)
 
         is_first_user = User.query.count() == 0
@@ -101,14 +102,14 @@ def register():
             db.session.add(user)
             db.session.commit()
             login_user(user)
-            flash("Account created and logged in.", "success")
+            flash("Account created. You are signed in.", "success")
             return redirect(url_for("index"))
         except IntegrityError:
             db.session.rollback()
             flash("A user with this username already exists.", "danger")
         except Exception as e:
             db.session.rollback()
-            flash("An unexpected error occurred during registration.", "danger")
+            flash("The account could not be created. Try again, and check the server logs if it keeps happening.", "danger")
 
     return render_template("auth/register.html", form=form)
 
@@ -260,8 +261,39 @@ def force_change_password():
         current_user.force_password_reset = False
         db.session.commit()
         audit.record("auth.password_changed", "user", current_user.id, current_user.username)
-        flash("Password updated successfully. Please login again.", "success")
+        flash("Password updated. Sign in with your new password.", "success")
         logout_user()
         return redirect(url_for('auth.login'))
 
     return render_template("auth/force_change_password.html", form=form)
+
+
+@auth_bp.route("/setup/<token>", methods=["GET", "POST"])
+@limiter.limit("20 per hour")
+def setup_password(token):
+    """One-time link for a hosted instance's first admin to choose a password.
+    Self-hosted installs have no link file, so this is always 404 there."""
+    username = setup_link.check(token)
+    user = User.query.filter_by(username=username, role="admin").first() if username else None
+    if user is None:
+        abort(404)
+
+    form = ChangePasswordForm()
+    if form.validate_on_submit():
+        user.set_password(form.new_password.data)
+        user.force_password_reset = False
+        db.session.commit()
+        setup_link.consume()
+        audit.record("auth.password_set_by_link", "user", user.id, user.username, username=user.username)
+        if current_user.is_authenticated:
+            logout_user()
+        flash("Password set. Sign in with your new password.", "success")
+        return redirect(url_for("auth.login"))
+
+    response = make_response(render_template("auth/setup_password.html", form=form, username=user.username))
+    # The token is in the address: never send it on to another site. "same-origin" and not
+    # "no-referrer": the form posts back to this site, and the CSRF check on HTTPS needs the
+    # Referer header of that post. With no-referrer browsers leave it out and the form fails.
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Cache-Control"] = "no-store"
+    return response

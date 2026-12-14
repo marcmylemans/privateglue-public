@@ -6,6 +6,108 @@ All notable changes to **PrivateGlue** will be documented in this file.
 
 ## Unreleased
 
+## v0.10.0 (2026-12-14)
+
+### Added
+- **Ready for hundreds of clients.** With a tag or location per client, pages no longer list
+  them all. The credential form suggests twelve tags and finds the others as you type, the
+  credential list shows the ten most used tags with a **Find a tag** box for the rest, and
+  the device list filters on location with a type-to-find box once there are more than 50.
+  Search results open with links to each group. Big numbers get separators (15,162).
+- **Notes with hundreds of clients.** The notes list shows the twelve most used tags with a
+  **Find a tag** box for the rest, pages folder rows together with the notes and keeps the
+  folder tree to twelve subfolders per level ("643 more folders"). The search box above the
+  list also finds folder names and linked device names, and the device dropdown makes way
+  for that search once more than 50 devices have notes. Each row shows one tag and how many
+  more. The note editor suggests twelve tags, the ones used in the same folder first, and
+  finds the others as you type.
+- **Lists fit on a phone.** Device and credential rows stay on one line, the credential's
+  username moves under its title and the tag filter scrolls sideways instead of filling the
+  screen.
+- **Folders for notes.** Keep notes apart per client, site or topic: `Clients/Acme`,
+  `Homelab/Network`, up to four levels deep. Pick or type a folder when you write a note,
+  change it to move the note, and browse folders in the list next to the notes. Notes can now
+  be renamed too, and two notes in different folders can share a title. Folders are real
+  folders in `./notes`. Links, attachments and the activity log follow a note when it moves.
+- **A tidier notes list.** Notes show as compact rows instead of cards. A folder opens like
+  a file browser, with its subfolders on top, and a folder can be renamed or moved with
+  everything in it. On a phone a note's text now comes before its attachments.
+- **GitHub notes sync keeps folders.** Push and pull now include notes in folders, in the
+  same folders on both sides. A note you move or rename is moved on the other side at the
+  next sync, as long as the old copy there was not changed in the meantime.
+- **Notifications.** PrivateGlue can send a message by email, ntfy or webhook when a date to
+  watch runs out (30, 7 and 1 day before, and on the day) or a password becomes due. Choose
+  one daily summary or one message per item for each channel. Optional alerts for repeated
+  failed sign-ins, a new administrator and two-factor sign-in being turned off. Set it up
+  under Administration, Notifications. A message never contains a password or code.
+- **Access for AI agents (MCP).** AI tools can look things up in PrivateGlue: devices, notes,
+  dates to watch, and the credentials someone shared with them by ticking "AI agents may read
+  this". Credentials that are not shared are invisible to agents. Read-only, with a personal
+  token from your profile page, and off until an administrator turns it on. A shared
+  credential's secret is only readable when an administrator allows it.
+  Every call is in the activity log.
+
+### Good to know when updating
+- Nothing to do by hand. Notifications and AI agent access are off until you turn them on.
+- New optional settings for a server you share with others: `NOTIFICATION_TARGETS`, `MCP` and
+  `MCP_SECRETS`. See the Configuration page of the guide.
+- On the first start, PrivateGlue links attachments and activity of notes to each note's
+  fixed id instead of its file name. It makes a backup first, named
+  `backup-<date>-before-note-folders.zip` in your backups. Old links to notes still work.
+- After this update, going back to an older version is not supported. An older version does
+  not see notes in folders, and it loses track of every note's attachments and activity,
+  because those now follow the note's id. If you must go back, start the older version on an
+  empty install and restore `backup-<date>-before-note-folders.zip` there. Anything you
+  changed after the update is not in that backup.
+- The first GitHub notes push after this update sends every `.meta.json` file once, because
+  each note now has its id in it.
+
+### Fixed
+- **Faster note pages with thousands of notes.** Opening the note editor or a new note
+  looked through the whole notes folder up to four times per page; it now does it once.
+  With 2,000 notes the editor opens in 16 ms instead of 78 ms, and the notes list in 25 ms
+  instead of 34 ms.
+- **A note folder with a space in its name opens again.** A folder copied into `./notes` by
+  hand, such as `Clients/Client 042`, showed in the folder list but opened empty.
+- **The notes list loads fast with many notes.** It shows 50 notes at a time, last changed
+  first or by name, and its search box now searches names, tags and text across all notes.
+  Before, every note was opened and shown at once: with about 2,000 notes the page took
+  half a second and grew to almost 2 MB. Notes changed outside PrivateGlue, by hand or by a
+  GitHub pull, still show up straight away.
+- **Long credential and device lists load fast.** Both lists now show 50 rows at a time
+  (25, 100 or 200 if you prefer) and the search box searches the whole list on the server.
+  Before, every row was sent at once: with thousands of credentials the page took many
+  seconds and could time out. Device column sorting now sorts the whole list too.
+  Filters on device, tag, type and location stay on while you page through.
+- **Credential and note forms open fast with many devices.** The device box on these forms
+  shows the linked devices and a search: with nothing typed it lists the first 50 devices
+  by name, type to find others. Before, every device was put on the form, which made it
+  several megabytes with thousands of devices. The device filter on the notes list now
+  offers the devices that have notes.
+- **Credential list, credential page, dashboard and search stay fast with thousands of
+  items.** The credential list and page now read tags and password reminders only for the
+  credentials on screen, and the dashboard counts devices and passwords to renew in the
+  database instead of loading them all. Search shows the first 25 devices, credentials and
+  notes with the total for each, and links to the full device and credential lists for the
+  rest. Before, a short search term could build a page of several megabytes and take
+  seconds.
+- **Backups are a clean copy of the database, even while people are working.** The backup
+  now copies the database with SQLite's own backup method instead of reading the file as
+  it is. A backup made while someone saves a change can no longer catch it half written.
+  The zip has the same layout as before, so older and newer backups restore the same way.
+  During a backup the copy briefly needs as much free disk space as the database itself.
+- **Scan from this server works when Docker runs in an unprivileged LXC.** On some hosts,
+  such as Docker inside an unprivileged Proxmox container, ping was refused for the app and
+  the scan found nothing. The image now gives ping the permission it needs itself.
+
+### Changed
+- **Every note gets a fixed id.** It is stored in the note's `.meta.json` file, so a note keeps
+  its links, attachments and activity when you move or rename it.
+- **Plainer wording in a few messages.** Sign-in, sign-up, CSV import and error messages
+  say "sign in" throughout and drop filler. The error page now points to the server logs,
+  which fits a Proxmox install as well as Docker. The demo banner no longer promises an
+  hourly reset.
+
 ## v0.9.0 (2026-11-26)
 
 ### Fixed
@@ -45,6 +147,15 @@ All notable changes to **PrivateGlue** will be documented in this file.
 - Uploading a file that is too large now gives a clear message for attachments.
 
 ### Good to know when updating
+- On the first start, PrivateGlue links attachments and activity of notes to each note's
+  fixed id instead of its file name. It makes a backup first, named
+  `backup-<date>-before-note-folders.zip` in your backups. Old links to notes still work.
+- After this update, going back to an older version is not supported. An older version does
+  not see notes in folders, and it loses track of every note's attachments and activity,
+  because those now follow the note's id. If you must go back, start the older version on an
+  empty install and restore `backup-<date>-before-note-folders.zip` there. Anything you
+  changed after the update is not in that backup.
+- The GitHub notes sync does not sync notes in folders yet.
 - Nothing to do by hand. New tables are created at start-up, and attachments are stored inside
   the existing data folder.
 - The Docker image and the Proxmox install pick up one new library by themselves (`segno`, for

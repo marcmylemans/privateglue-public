@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Rename folder · Notes · {{ APP_NAME }}{% endblock %}
+
+{% block breadcrumb %}
+  {% set ns = namespace(crumbs=[('Notes', url_for('notes.list_notes'))]) %}
+  {% for part in folder_parts %}
+    {% set ns.crumbs = ns.crumbs + [(part, url_for('notes.list_notes', folder=folder_parts[:loop.index] | join('/')))] %}
+  {% endfor %}
+  {{ ui.breadcrumbs(ns.crumbs + [('Rename', None)]) }}
+{% endblock %}
+
+{% block content %}
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="folder" value="{{ folder }}">
+  {% call ui.page_header('Rename ' ~ folder_parts[-1], icon='folder') %}
+    <a href="{{ url_for('notes.list_notes', folder=folder) }}" class="btn btn-outline-secondary">Cancel</a>
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Rename</button>
+  {% endcall %}
+
+  <div class="panel panel-body" style="max-width: 44rem">
+    <label for="new_folder" class="form-label">New name</label>
+    <input type="text" class="form-control form-control-lg" name="new_folder" id="new_folder" required maxlength="120"
+           value="{{ new_folder }}" list="folderList" autofocus autocomplete="off" aria-describedby="newFolderHelp">
+    <datalist id="folderList">{% for path in all_folders %}{% if path != folder %}<option value="{{ path }}">{% endif %}{% endfor %}</datalist>
+    <div id="newFolderHelp" class="form-text">
+      The full path, for example Clients/Acme_Corp. Change the part before the last slash to move the folder somewhere else.
+    </div>
+    <p class="mt-3 mb-0 small text-body-secondary">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      Moves {{ note_count }} note{{ 's' if note_count != 1 }} and every subfolder with it. Links, attachments and history stay with each note,
+      and the GitHub notes sync moves them too at its next run.
+    </p>
+  </div>
+</form>
+{% endblock %}

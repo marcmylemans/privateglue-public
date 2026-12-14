@@ -10,6 +10,7 @@ PrivateGlue holds passwords and a map of your network. This page lists what it d
 - Changing a password signs out every other session of that account.
 - Two-factor sign-in with an authenticator app, which an administrator can require. See [Two-factor sign-in](Two-factor-sign-in).
 - A record of who opened, copied and changed what. See [Activity](Activity-log).
+- AI agents can only connect after an administrator turns that on, only read, and only get a secret that was shared with them on purpose. See [AI agents (MCP)](AI-agents).
 - Uploaded files are only ever sent as downloads, so a file can never run as a page inside PrivateGlue.
 - Pages only run PrivateGlue's own scripts, and notes are cleaned before they are shown.
 - The container runs as an unprivileged user.

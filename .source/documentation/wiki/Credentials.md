@@ -6,7 +6,7 @@ Credentials are the usernames and passwords that belong to your environment: the
 
 1. Open **Credentials** and click **Add credential**.
 2. Give it a title you will recognise, a username if there is one, and the password.
-3. Optionally tick the devices it is used on.
+3. Optionally tick the devices it is used on. The box under **Used on devices** lists the first 50 devices by name; type part of a name, IP address or type to find others. Devices you tick stay ticked when you search again.
 
 **Generate** creates a strong random password of the length you choose.
 
@@ -18,6 +18,10 @@ Open it to see the username and password. The password is hidden until you click
 
 A credential linked to a device also shows on that device's page.
 
+## Finding a credential
+
+The list shows 50 credentials at a time, sorted by title. Type in the search box and press Enter to search all of them: the title, the username, the address, the names of linked devices and the tags. The links under the list go to other pages, and the menu next to them shows 25, 100 or 200 at a time. A device or tag filter stays on while you page through.
+
 ## Address
 
 Fill in **Address** with where the login is used, for example `https://10.0.10.11:8006`. On the credential page **Open** opens it in a new tab and the copy button copies it.
@@ -27,7 +31,7 @@ Fill in **Address** with where the login is used, for example `https://10.0.10.1
 - Only `https`, `http`, `ssh` and `rdp` addresses get an **Open** button. Anything else is stored and can be copied, but is never a link.
 - `ssh://` and `rdp://` links only do something when your computer has an app registered for them.
 
-The address also shows in the credential list on wide screens, and the filter box and the search find a credential by it.
+The address also shows in the credential list on wide screens, and the search box on the list and the search at the top find a credential by it.
 
 ## One-time codes
 
@@ -62,14 +66,15 @@ Use these in place of the notes box for anything secret: the notes are stored as
 
 The credential page shows when the password was last changed.
 
-- **Remind me to change it** in the form asks for a reminder after 90 days, 180 days or a year. A password that is due gets a **Due for renewal** badge on its page, a **Renew** badge in the list and a place in **Passwords to renew** on the dashboard. Type `renew` in the filter box to see only those.
+- **Remind me to change it** in the form asks for a reminder after 90 days, 180 days or a year. A password that is due gets a **Due for renewal** badge on its page, a **Renew** badge in the list and a place in **Passwords to renew** on the dashboard. Search for `renew` in the list to see only those.
 - After a change, the **previous five passwords** stay on the credential page, encrypted, with the same show and copy buttons. That helps when a change never reached the device.
 - Saving the same password again does not reset its age.
+- PrivateGlue can send a message on the day a password becomes due. See [Notifications](Notifications).
 - Credentials from before this existed say **Age unknown** and are not flagged until their password is changed once.
 
 ## Tags
 
-Give credentials tags the same way as notes: comma separated in the form, with buttons for tags you already use. Click a tag, on a credential or in the list, to see every credential that has it. The filter box matches tag names too.
+Give credentials tags the same way as notes: comma separated in the form, with buttons for tags you already use, most used first. With many tags (one per client, for example) the form shows twelve and swaps them for the tags that match while you type. Click a tag, on a credential or in the list, to see every credential that has it. Above the list you see the ten most used tags; when there are more, the **Find a tag** box next to them finds the rest. The search box on the list matches tag names too: `#proxmox` or just `proxmox`.
 
 Tags are saved in lower case. A credential can have 10 of them. Credential tags and note tags are separate lists.
 

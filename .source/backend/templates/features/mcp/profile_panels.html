@@ -1,0 +1,53 @@
+{% import "_macros.html" as ui %}
+{% set mcp = feat.mcp.state() %}
+{% set mcp_tokens = feat.mcp.tokens_for(user) %}
+{% if mcp.policy != 'demo' %}
+<section class="panel" aria-labelledby="mcpPanelTitle">
+  <div class="panel-header">
+    <h2 class="panel-title" id="mcpPanelTitle"><i class="bi bi-robot" aria-hidden="true"></i> Access for AI agents</h2>
+    {% if mcp_tokens %}<span class="count-pill" aria-label="{{ mcp_tokens|length }} tokens">{{ mcp_tokens|length }}</span>{% endif %}
+  </div>
+  {% if not mcp.enabled %}
+  <div class="panel-body">
+    <span class="small text-body-secondary">
+      {% if mcp.policy == 'never' %}Connecting AI agents is turned off in this server's settings.
+      {% else %}An AI tool can look things up in PrivateGlue with a token you make here. An administrator has not turned this on.{% endif %}
+      {% if mcp_tokens %} Your tokens below do not work while it is off.{% endif %}
+    </span>
+  </div>
+  {% else %}
+  <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <span class="small text-body-secondary">Let an AI tool look up devices, notes and logins as you, read-only. What it reads is sent to the company that runs that AI tool, and an agent can be tricked by text it reads.</span>
+    {% if mcp_tokens|length < feat.mcp.max_tokens() %}
+    <a href="{{ url_for('mcp.new_token') }}" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> New token</a>
+    {% else %}
+    <span class="small text-body-secondary">You have {{ feat.mcp.max_tokens() }} tokens, the most there can be.</span>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if mcp_tokens %}
+  <ul class="item-list mcp-tokens border-top">
+    {% for row in mcp_tokens %}
+    {% set status = feat.mcp.token_status(row, user) %}
+    <li>
+      <span class="item-icon"><i class="bi bi-key" aria-hidden="true"></i></span>
+      <div class="item-main">
+        <span class="item-title">{{ row.name }} <span class="mono small text-body-secondary fw-normal">{{ row.prefix }}…</span></span>
+        <span class="item-meta">
+          Made {{ row.created_at.strftime('%d %b %Y') }}
+          · {% if row.last_used_at %}Last used {{ row.last_used_at.strftime('%d %b %Y %H:%M') }} UTC{% if row.last_used_ip %} from <span class="mono">{{ row.last_used_ip }}</span>{% endif %}{% else %}Never used{% endif %}
+        </span>
+        <span class="item-meta">
+          {% if status == 'expired' %}<span class="status-dot bad me-1" aria-hidden="true"></span>Ended {{ row.expires_at.strftime('%d %b %Y') }}
+          {% elif status == 'stale' %}<span class="status-dot bad me-1" aria-hidden="true"></span>Stopped working: your password, role or two-factor sign-in changed
+          {% elif row.expires_at %}Ends {{ row.expires_at.strftime('%d %b %Y') }}{% else %}No end date{% endif %}
+          · {% if row.may_read_secrets %}May read shared secrets{% else %}No secrets{% endif %}
+        </span>
+      </div>
+      {{ ui.delete_button(url_for('mcp.revoke_own', token_id=row.id), 'The token "' ~ row.name ~ '" stops working at once. An AI tool that uses it can no longer connect.', 'Revoke', classes='btn btn-outline-danger btn-sm', icon=False, title='Revoke token') }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}

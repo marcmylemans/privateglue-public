@@ -16,10 +16,12 @@ Good for:
 - **Encrypted credentials**, linked to devices, copied to the clipboard without showing them on screen, with an address to open, one-time codes, extra encrypted fields for SSH keys and API tokens, tags, and password age with reminders
 - **Attachments and dates to watch**: files on devices and notes, and warranty, licence and certificate end dates with a dashboard reminder
 - **Two-factor sign-in** with an authenticator app, and an **activity log** of who opened, copied and changed what
+- **Notifications** by email, ntfy or webhook when a warranty, certificate or password runs out
+- **MCP server** so AI tools can look things up, read-only and off by default, with secrets shared per credential
 - **Search** across devices, notes (including their text) and credentials
 - **Proxmox VE and SNMP**: live node, VM, container and storage details; switch interfaces and VLANs
 - **Users and roles** (admin, editor, read-only), one-click backups and restore
-- Light, dark and system themes; works fully offline (no CDN or third-party calls)
+- Light, dark and system themes; works offline, loads nothing from a CDN and calls no other service unless you turn on an integration or notifications
 
 Screenshots: [privateglue.app](https://privateglue.app/#tour)
 

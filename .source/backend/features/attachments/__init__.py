@@ -7,7 +7,7 @@ panel on the device page and on the note page.
 How the files are kept:
 
 * One row per file in ``attachment``: who it belongs to (``owner_type`` "device" or "note",
-  ``owner_key`` the device id as text or the note's file name), the original name for
+  ``owner_key`` the device id as text or the note's fixed id), the original name for
   people, a random stored name, the size, who added it and when (UTC).
 * The file itself is ``paths.feature_files_dir("attachments")/<stored name>``. The stored
   name is 32 random hex characters, so the name someone uploaded never reaches the file
@@ -131,8 +131,8 @@ def _notes():
 def resolve_owner(owner_type, owner_key):
     """Check the owner exists. Returns (key, target id, label, url) or None.
 
-    A device is known by its id. A note is known by its file name, normalised with the same
-    helpers the note pages use, and its file must exist."""
+    A device is known by its id. A note is known by its fixed id (see note_index); a file
+    name from before note folders still resolves to the note with that name."""
     if owner_type == "device":
         key = str(owner_key or "")
         if not key.isdigit():
@@ -142,15 +142,10 @@ def resolve_owner(owner_type, owner_key):
             return None
         return str(device.id), device.id, device.hostname, url_for("devices.view_device", id=device.id)
     if owner_type == "note":
-        notes = _notes()
-        try:
-            filename = notes.normalize_note_filename(owner_key)
-            path = notes.get_note_path(filename)
-        except ValueError:
+        entry = _notes().find_note(owner_key)
+        if entry is None:
             return None
-        if not os.path.isfile(path):
-            return None
-        return filename, filename, filename[:-3], url_for("notes.view_note", filename=filename)
+        return entry.id, entry.id, entry.title, url_for("notes.view_note", ref=entry.id)
     return None
 
 
@@ -236,8 +231,8 @@ class Attachments(Feature):
     def device_deleted(self, device):
         self._forget("device", device.id)
 
-    def note_deleted(self, filename):
-        self._forget("note", filename)
+    def note_deleted(self, note_id):
+        self._forget("note", note_id)
 
     # --- backups ----------------------------------------------------------------------
     def backup_files(self):

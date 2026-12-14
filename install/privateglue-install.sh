@@ -61,7 +61,7 @@ User=privateglue
 Group=privateglue
 WorkingDirectory=/opt/privateglue
 EnvironmentFile=/etc/privateglue/privateglue.env
-ExecStart=/opt/privateglue/.venv/bin/gunicorn --bind 0.0.0.0:5000 --workers 2 --access-logfile - --error-logfile - backend.app:app
+ExecStart=/opt/privateglue/.venv/bin/gunicorn --bind 0.0.0.0:5000 --workers 2 --access-logfile - --error-logfile - --logger-class backend.utils.access_log.RedactingLogger backend.app:app
 Restart=on-failure
 RestartSec=5
 

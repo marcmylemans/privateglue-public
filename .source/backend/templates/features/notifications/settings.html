@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Notifications · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+<div class="page-with-aside pg-notifications">
+{{ ui.page_header('Notifications', 'Tell people when a date to watch runs out or a password is due. Everything is off until you turn it on.', icon='bell') }}
+
+{% if DEMO_MODE %}
+<div class="alert alert-info d-flex gap-2" role="note"><i class="bi bi-info-circle" aria-hidden="true"></i><div>Notifications cannot be changed or sent in demo mode.</div></div>
+{% endif %}
+{% if public_only %}
+<div class="alert alert-info d-flex gap-2" role="note"><i class="bi bi-globe" aria-hidden="true"></i>
+  <div>On this server notifications only go to public internet addresses. A server name or address on a local or private network is refused, also when it is sent.</div>
+</div>
+{% endif %}
+
+<div class="with-aside">
+<div>
+{% for kind, spec in channels.items() %}
+{% set row = rows[kind] %}
+{% set saved = row.settings %}
+{% set saved_secrets = row.secrets %}
+<form method="POST" action="{{ url_for('notifications.save_channel', kind=kind) }}" class="panel" id="channel-{{ kind }}" autocomplete="off" aria-labelledby="title-{{ kind }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="panel-header">
+    <h2 class="panel-title" id="title-{{ kind }}"><i class="bi bi-{{ spec.icon }}" aria-hidden="true"></i> {{ spec.label }}</h2>
+    {% if row.enabled %}
+      <span class="small"><span class="status-dot {{ 'bad' if row.last_error else 'ok' }} me-1" aria-hidden="true"></span>On</span>
+    {% else %}
+      <span class="small text-body-secondary"><span class="status-dot me-1" aria-hidden="true"></span>Off</span>
+    {% endif %}
+  </div>
+  <fieldset {% if DEMO_MODE %}disabled{% endif %}>
+  <div class="form-section">
+    <p class="form-section-desc">{{ spec.intro }}</p>
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" role="switch" name="enabled" id="{{ kind }}-enabled" {% if row.enabled %}checked{% endif %}>
+      <label class="form-check-label fw-semibold" for="{{ kind }}-enabled">Send by {{ spec.label if kind == 'ntfy' else spec.label|lower }}</label>
+    </div>
+    <div>
+      <label for="{{ kind }}-mode" class="form-label">How</label>
+      <select class="form-select" name="mode" id="{{ kind }}-mode">
+        <option value="digest" {% if row.mode == 'digest' %}selected{% endif %}>One daily summary</option>
+        <option value="item" {% if row.mode == 'item' %}selected{% endif %}>One message per item</option>
+      </select>
+      <div class="form-text">{% if kind == 'webhook' %}One message per item suits a ticketing system: one ticket per thing, closed by the "resolved" message.{% else %}The summary lists everything that crossed a reminder since the last one. Security events always go out at once.{% endif %}</div>
+    </div>
+  </div>
+
+  <div class="form-section">
+    {% for field in spec.fields %}
+    {% set value = saved.get(field.name, field.default) %}
+    <div class="mb-3">
+      <label for="{{ kind }}-{{ field.name }}" class="form-label">{{ field.label }}{% if field.required %} <span class="text-danger" aria-hidden="true">*</span>{% elif not field.secret and field.kind != 'select' %} <span class="optional">optional</span>{% endif %}</label>
+      {% if field.secret %}
+        <input type="password" class="form-control" name="{{ field.name }}" id="{{ kind }}-{{ field.name }}" autocomplete="new-password"
+               placeholder="{{ 'Saved. Leave empty to keep it.' if field.name in saved_secrets else field.placeholder }}">
+        {% if field.name in saved_secrets %}
+        <div class="form-check mt-1">
+          <input class="form-check-input" type="checkbox" name="clear_{{ field.name }}" id="{{ kind }}-clear-{{ field.name }}">
+          <label class="form-check-label small" for="{{ kind }}-clear-{{ field.name }}">Remove the saved value</label>
+        </div>
+        {% endif %}
+      {% elif field.kind == 'select' %}
+        <select class="form-select" name="{{ field.name }}" id="{{ kind }}-{{ field.name }}">
+          {% for choice_value, choice_label in field.choices %}
+            <option value="{{ choice_value }}" {% if value == choice_value %}selected{% endif %}>{{ choice_label }}</option>
+          {% endfor %}
+        </select>
+      {% else %}
+        <input type="{{ {'number': 'number', 'url': 'url', 'email': 'email'}.get(field.kind, 'text') }}" class="form-control"
+               name="{{ field.name }}" id="{{ kind }}-{{ field.name }}" value="{{ value or '' }}"
+               placeholder="{{ field.placeholder }}" spellcheck="false" autocapitalize="none"
+               {% if field.kind == 'number' %}min="1" max="65535"{% endif %}>
+      {% endif %}
+      {% if field.help %}<div class="form-text">{{ field.help }}</div>{% endif %}
+    </div>
+    {% endfor %}
+    {% if row.last_error %}
+    <p class="small text-danger-emphasis mb-2" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+      Last attempt failed{% if row.last_error_at %} at {{ row.last_error_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}: {{ row.last_error }} It is tried again later.</p>
+    {% endif %}
+    <p class="small text-body-secondary mb-0"><i class="bi bi-shield-lock" aria-hidden="true"></i> Passwords, tokens and secrets are stored encrypted and never shown again. Messages never contain a password or code.</p>
+  </div>
+  </fieldset>
+
+  {% if not DEMO_MODE %}
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+    <button type="submit" class="btn btn-outline-secondary" formaction="{{ url_for('notifications.test_channel', kind=kind) }}"><i class="bi bi-send" aria-hidden="true"></i> Send test</button>
+    <span class="small text-body-secondary">The test uses what is in the form, saved or not.</span>
+  </div>
+  {% endif %}
+</form>
+{% endfor %}
+
+<form method="POST" action="{{ url_for('notifications.save_what') }}" class="panel" id="what" aria-labelledby="what-title">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="panel-header"><h2 class="panel-title" id="what-title"><i class="bi bi-list-check" aria-hidden="true"></i> What to send</h2></div>
+  <fieldset {% if DEMO_MODE %}disabled{% endif %}>
+  <div class="form-section">
+    <h3 class="form-section-title">Running out</h3>
+    <div class="form-check mt-2">
+      <input class="form-check-input" type="checkbox" name="send_dates" id="send_dates" {% if s.send_dates %}checked{% endif %}>
+      <label class="form-check-label" for="send_dates">Dates to watch
+        <span class="d-block small text-body-secondary">30 days, 7 days and 1 day before, and once on the day itself.{% if not has_dates %} The dates feature is not installed.{% endif %}</span></label>
+    </div>
+    <div class="form-check mt-2">
+      <input class="form-check-input" type="checkbox" name="send_passwords" id="send_passwords" {% if s.send_passwords %}checked{% endif %}>
+      <label class="form-check-label" for="send_passwords">Passwords due for renewal
+        <span class="d-block small text-body-secondary">Once, on the day a password becomes due.{% if not has_passwords %} The password age feature is not installed.{% endif %}</span></label>
+    </div>
+  </div>
+  <div class="form-section">
+    <h3 class="form-section-title">Security events</h3>
+    <p class="form-section-desc mb-2">Sent at once, never in the summary. At most one message about failed sign-ins every 30 minutes.</p>
+    {% for key, (column, label, desc) in security_kinds.items() %}
+    <div class="form-check mt-2">
+      <input class="form-check-input" type="checkbox" name="{{ column }}" id="{{ column }}" {% if s[column] %}checked{% endif %}>
+      <label class="form-check-label" for="{{ column }}">{{ label }}
+        <span class="d-block small text-body-secondary">{{ desc }}</span></label>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="form-section">
+    <div class="mb-3">
+      <label for="digest_time" class="form-label">Time of the daily summary</label>
+      <input type="time" class="form-control notifications-time" name="digest_time" id="digest_time" value="{{ s.digest_time or '08:00' }}" required aria-describedby="digest_time_help">
+      <div class="form-text" id="digest_time_help">Server time. It is {{ server_time }}{% if server_zone %} ({{ server_zone }}){% endif %} on the server now. No summary is sent when there is nothing to report.</div>
+    </div>
+    <div>
+      <label for="base_url" class="form-label">Address of this {{ APP_NAME }} <span class="optional">optional</span></label>
+      <input type="url" class="form-control" name="base_url" id="base_url" value="{{ s.base_url or '' }}" placeholder="https://glue.example.com" spellcheck="false" autocapitalize="none" maxlength="300">
+      <div class="form-text">Used for the links in messages. Without it, messages carry no links.</div>
+    </div>
+  </div>
+  </fieldset>
+  {% if not DEMO_MODE %}
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Save</button>
+  </div>
+  {% endif %}
+</form>
+</div>
+
+<aside aria-label="Recently sent">
+<section class="panel">
+  <div class="panel-header"><h2 class="panel-title"><i class="bi bi-clock-history" aria-hidden="true"></i> Recently sent</h2></div>
+  {% if recent %}
+  <ul class="item-list">
+    {% for m, what in recent %}
+    <li>
+      <span class="status-dot {{ {'sent': 'ok', 'failed': 'bad', 'pending': 'warn', 'sending': 'warn'}.get(m.status, '') }}" aria-hidden="true"></span>
+      <div class="item-main">
+        <span class="item-title" title="{{ what }}">{{ what }}</span>
+        <span class="item-meta">{{ channels[m.channel].label if m.channel in channels else m.channel }} · {{ (m.sent_at or m.created_at).strftime('%d %b, %H:%M') }} UTC ·
+          {% if m.status == 'sent' %}Sent{% elif m.status == 'failed' %}Not sent{% elif m.attempts %}Will try again{% else %}Waiting{% endif %}</span>
+        {% if m.last_error and m.status != 'sent' %}<span class="d-block small text-danger-emphasis notifications-error">{{ m.last_error }}</span>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="panel-body"><p class="text-body-tertiary small mb-0">Nothing sent yet. Use Send test to try a channel.</p></div>
+  {% endif %}
+</section>
+</aside>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}AI agents (MCP) · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+{{ ui.page_header('AI agents (MCP)', 'Let AI tools look things up in PrivateGlue over the Model Context Protocol.', icon='robot') }}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <section class="panel h-100" aria-labelledby="mcpSwitchTitle">
+      <div class="panel-header">
+        <h2 class="panel-title" id="mcpSwitchTitle"><i class="bi bi-toggles" aria-hidden="true"></i> Access</h2>
+        {% if state.enabled %}<span class="small"><span class="status-dot ok me-1" aria-hidden="true"></span>On</span>
+        {% else %}<span class="small text-body-secondary"><span class="status-dot me-1" aria-hidden="true"></span>Off</span>{% endif %}
+      </div>
+      <form method="POST" action="{{ url_for('mcp.save_settings') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <fieldset class="panel-body" {% if state.policy != 'switch' %}disabled{% endif %}>
+          <legend class="visually-hidden">Access for AI agents</legend>
+          <p class="small text-body-secondary">People make a token on their profile page and put it in their AI tool. The agent then reads what that person can read, and never changes anything. What it reads is sent to the company that runs that AI tool, and an agent can be tricked by text it reads, such as a note written to mislead it.</p>
+          <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" role="switch" name="enabled" id="mcpEnabled" value="1"
+                   {% if state.switch_enabled and state.policy == 'switch' %}checked{% endif %} aria-describedby="mcpEnabledHelp">
+            <label class="form-check-label" for="mcpEnabled">Let AI agents connect</label>
+            <div class="form-text" id="mcpEnabledHelp">
+              {% if state.policy == 'demo' %}Not available in demo mode.
+              {% elif state.policy == 'never' %}Turned off in this server's settings (<code class="code-inline">MCP=never</code>).
+              {% else %}Devices, notes, dates to watch and which credentials exist, without any password.{% endif %}
+            </div>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" name="secrets" id="mcpSecretsSwitch" value="1"
+                   {% if state.switch_secrets and state.secrets_policy == 'switch' %}checked{% endif %}
+                   {% if state.secrets_policy != 'switch' %}disabled{% endif %} aria-describedby="mcpSecretsSwitchHelp">
+            <label class="form-check-label" for="mcpSecretsSwitch">Allow agents to read secrets that were shared with them</label>
+            <div class="form-text" id="mcpSecretsSwitchHelp">
+              {% if state.policy == 'switch' and state.secrets_policy == 'never' %}Turned off in this server's settings (<code class="code-inline">MCP_SECRETS=never</code>).
+              {% elif state.policy == 'switch' %}Only credentials someone marked "AI agents may read this", and only with a token that may read secrets. A secret an agent reads leaves PrivateGlue. Needs the first switch.
+              {% else %}Not available.{% endif %}
+            </div>
+          </div>
+        </fieldset>
+        {% if state.policy == 'switch' %}<div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>{% endif %}
+      </form>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="panel h-100" aria-labelledby="mcpAddressTitle">
+      <div class="panel-header"><h2 class="panel-title" id="mcpAddressTitle"><i class="bi bi-plug" aria-hidden="true"></i> Connection</h2></div>
+      <div class="panel-body">
+        <label class="form-label" for="mcpAdminAddress">Address</label>
+        <div class="input-group mb-3">
+          <input type="text" id="mcpAdminAddress" class="form-control mono" value="{{ address }}" readonly>
+          <button type="button" class="btn btn-outline-secondary" data-copy="#mcpAdminAddress" data-copy-message="Address copied" aria-label="Copy address"><i class="bi bi-copy" aria-hidden="true"></i></button>
+        </div>
+        <p class="small text-body-secondary mb-0">A remote MCP server over Streamable HTTP. The AI tool sends <code class="code-inline">Authorization: Bearer</code> with a token from a profile page. Tools that only sign in with OAuth cannot connect yet.</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="mcpTokensTitle">
+  <div class="panel-header">
+    <h2 class="panel-title" id="mcpTokensTitle"><i class="bi bi-key" aria-hidden="true"></i> Tokens</h2>
+    {% if tokens %}<span class="count-pill" aria-label="{{ tokens|length }} tokens">{{ tokens|length }}</span>{% endif %}
+  </div>
+  {% if tokens %}
+  <div class="table-responsive">
+    <table class="table pg-table mb-0">
+      <thead>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col">User</th>
+          <th scope="col" class="d-none d-md-table-cell">Last used</th>
+          <th scope="col" class="d-none d-lg-table-cell">Ends</th>
+          <th scope="col" class="d-none d-sm-table-cell">Secrets</th>
+          <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row, owner in tokens %}
+        {% set status = token_status(row, owner) %}
+        <tr>
+          <td>
+            <span class="fw-semibold">{{ row.name }}</span>
+            <div class="mono small text-body-secondary">{{ row.prefix }}…</div>
+            {% if status != 'active' %}<div class="small"><span class="status-dot bad me-1" aria-hidden="true"></span>{{ 'Ended' if status == 'expired' else 'Stopped working' }}</div>{% endif %}
+          </td>
+          <td>{{ owner.username if owner else '' }}</td>
+          <td class="d-none d-md-table-cell small">
+            {% if row.last_used_at %}{{ row.last_used_at.strftime('%d %b %Y %H:%M') }} UTC{% if row.last_used_ip %}<div class="mono text-body-secondary">{{ row.last_used_ip }}</div>{% endif %}
+            {% else %}<span class="text-body-tertiary">Never</span>{% endif %}
+          </td>
+          <td class="d-none d-lg-table-cell small">{{ row.expires_at.strftime('%d %b %Y') if row.expires_at else 'No end date' }}</td>
+          <td class="d-none d-sm-table-cell small">{{ 'May read' if row.may_read_secrets else 'No' }}</td>
+          <td class="actions">
+            {{ ui.delete_button(url_for('mcp.revoke_any', token_id=row.id), 'The token "' ~ row.name ~ '" of ' ~ (owner.username if owner else 'a removed user') ~ ' stops working at once.', 'Revoke', classes='btn btn-outline-danger btn-sm', icon=False, title='Revoke token') }}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="panel-body"><span class="small text-body-secondary">No tokens yet. People make them on their profile page.</span></div>
+  {% endif %}
+</section>
+
+<section class="panel" aria-labelledby="mcpCallsTitle">
+  <div class="panel-header"><h2 class="panel-title" id="mcpCallsTitle"><i class="bi bi-clock-history" aria-hidden="true"></i> Last calls</h2></div>
+  {% if calls %}
+  <div class="table-responsive">
+    <table class="table pg-table mb-0">
+      <thead>
+        <tr>
+          <th scope="col">When</th>
+          <th scope="col">Tool</th>
+          <th scope="col" class="d-none d-sm-table-cell">Item</th>
+          <th scope="col" class="d-none d-md-table-cell">Token</th>
+          <th scope="col" class="d-none d-lg-table-cell">IP address</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for call in calls %}
+        <tr>
+          <td class="text-nowrap small">{{ call.at.strftime('%d %b %H:%M:%S') }} UTC</td>
+          <td>
+            <span class="mono small">{{ call.tool }}</span>
+            {% if call.outcome == 'refused' %}<span class="small text-body-secondary">· refused</span>{% elif call.outcome == 'error' %}<span class="small text-body-secondary">· error</span>{% endif %}
+          </td>
+          <td class="d-none d-sm-table-cell small">{{ call.target or '' }}</td>
+          <td class="d-none d-md-table-cell small">{{ call.token_name or '' }}{% if call.username %} <span class="text-body-secondary">({{ call.username }})</span>{% endif %}</td>
+          <td class="d-none d-lg-table-cell mono small">{{ call.ip or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="panel-body"><span class="small text-body-secondary">No calls yet.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

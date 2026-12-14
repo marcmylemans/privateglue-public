@@ -1,0 +1,3 @@
+<a class="nav-link{% if request.endpoint and request.endpoint.startswith('mcp.admin') %} active{% endif %}" href="{{ url_for('mcp.admin_page') }}"{% if request.endpoint and request.endpoint.startswith('mcp.admin') %} aria-current="page"{% endif %}>
+  <i class="bi bi-robot" aria-hidden="true"></i><span>AI agents (MCP)</span>
+</a>

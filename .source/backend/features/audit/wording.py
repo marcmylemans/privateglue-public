@@ -21,6 +21,8 @@ SENTENCES = {
     "note.created": "Created note",
     "note.updated": "Changed note",
     "note.deleted": "Deleted note",
+    "note.moved": "Moved or renamed note",
+    "note.folder_renamed": "Renamed note folder",
     "attachment.uploaded": "Uploaded attachment",
     "attachment.downloaded": "Downloaded attachment",
     "attachment.deleted": "Deleted attachment",
@@ -46,6 +48,17 @@ SENTENCES = {
     "settings.probe_key_replaced": "Replaced probe key",
     "settings.two_factor_policy_changed": "Changed two-factor policy",
     "audit.exported": "Exported activity",
+    "auth.recovery_codes_replaced": "Made new recovery codes",
+    "mcp.tool_called": "AI agent looked something up",
+    "mcp.token_created": "Made a token for an AI agent",
+    "mcp.token_revoked": "Revoked a token for an AI agent",
+    "mcp.token_refused": "Token for an AI agent refused",
+    "mcp.settings_changed": "Changed AI agent settings",
+    "credential.secret_read_by_agent": "AI agent read a secret",
+    "credential.shared_with_agents": "Shared credential with AI agents",
+    "credential.unshared_with_agents": "Stopped sharing credential with AI agents",
+    "notifications.settings_saved": "Saved notification settings",
+    "notifications.test_sent": "Sent a test notification",
 }
 
 # The same, as the end of "<user> ..." in the Activity panel of a credential.
@@ -89,11 +102,12 @@ KINDS = {
     "signins": ("Sign-ins", ("auth.",)),
     "users": ("Users", ("user.",)),
     "backups": ("Backups", ("backup.",)),
-    "settings": ("Settings", ("settings.", "integration.", "audit.")),
+    "agents": ("AI agents", ("mcp.",)),
+    "settings": ("Settings", ("settings.", "integration.", "audit.", "notifications.")),
 }
 
 _SECRET_EXACT = {"credential.address_opened", "attachment.downloaded", "backup.downloaded",
-                 "audit.exported", "auth.recovery_code_used"}
+                 "audit.exported", "auth.recovery_code_used", "credential.secret_read_by_agent"}
 _PLAIN_EXACT = {"auth.signed_out", "integration.sync_started", "backup.created"}
 
 

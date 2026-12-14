@@ -8,6 +8,7 @@ import os
 import threading
 import time
 
+from backend import features
 from backend.extensions import db
 from backend.integrations import runner
 
@@ -21,6 +22,13 @@ def tick(app):
         try:
             for key in runner.due_keys():
                 runner.run_sync(key, trigger="schedule")
+        finally:
+            db.session.remove()
+        # Then the features' timed work. A failing feature must not stop the syncs.
+        try:
+            features.emit("periodic", app)
+        except Exception as exc:
+            print(f"[features] periodic failed: {type(exc).__name__}: {exc}")
         finally:
             db.session.remove()
 

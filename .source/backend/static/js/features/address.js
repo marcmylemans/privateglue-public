@@ -11,14 +11,18 @@
     var form = input ? input.form : null;
     if (!input || !box || !form) return;
 
-    var hints = {};
-    field.querySelectorAll('[data-address-hints] li').forEach(function (li) {
-      var id = li.getAttribute('data-device');
-      (hints[id] = hints[id] || []).push(li.getAttribute('data-value'));
-    });
+    // Read each time: the device search on the form adds hints for devices it finds.
+    function readHints() {
+      var hints = {};
+      field.querySelectorAll('[data-address-hints] li').forEach(function (li) {
+        var id = li.getAttribute('data-device');
+        (hints[id] = hints[id] || []).push(li.getAttribute('data-value'));
+      });
+      return hints;
+    }
 
     function ticked() {
-      var values = [];
+      var hints = readHints(), values = [];
       form.querySelectorAll('input[type="checkbox"][name="devices"]:checked').forEach(function (cb) {
         (hints[cb.value] || []).forEach(function (v) { if (values.indexOf(v) === -1) values.push(v); });
       });
