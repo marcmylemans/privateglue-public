@@ -12,13 +12,14 @@ Good for:
 ## Features
 
 - **Device inventory**: hostname, IP, MAC, OS, location and serial numbers, with filtering and CSV import
-- **Markdown notes** with live preview, code highlighting, tags and device links
+- **Markdown notes** in folders per client, site or topic, with live preview, code highlighting, tags and device links
 - **Encrypted credentials**, linked to devices, copied to the clipboard without showing them on screen, with an address to open, one-time codes, extra encrypted fields for SSH keys and API tokens, tags, and password age with reminders
 - **Attachments and dates to watch**: files on devices and notes, and warranty, licence and certificate end dates with a dashboard reminder
 - **Two-factor sign-in** with an authenticator app, and an **activity log** of who opened, copied and changed what
 - **Notifications** by email, ntfy or webhook when a warranty, certificate or password runs out
 - **MCP server** so AI tools can look things up, read-only and off by default, with secrets shared per credential
 - **Search** across devices, notes (including their text) and credentials
+- **Built for many clients**: long lists page 50 rows at a time and tag, location and device pickers find the rest as you type, so thousands of devices, credentials and notes stay fast
 - **Proxmox VE and SNMP**: live node, VM, container and storage details; switch interfaces and VLANs
 - **Users and roles** (admin, editor, read-only), one-click backups and restore
 - Light, dark and system themes; works offline, loads nothing from a CDN and calls no other service unless you turn on an integration or notifications
