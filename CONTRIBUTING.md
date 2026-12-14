@@ -1,45 +1,39 @@
 # Contributing to PrivateGlue
 
-Thank you for considering contributing to PrivateGlue!  
-Whether you’re reporting bugs, suggesting features, improving the documentation, or submitting code — your help is appreciated.
+Thanks for thinking about helping. The easiest ways to help are a bug report, a feature request, or a thumbs up on an issue you also want.
 
-## 🛠 Ways to Contribute
+## Report a bug
 
-- **Bug Reports** – Found something that’s not working? [Open an issue](https://github.com/marcmylemans/privateglue-public/issues).
-- **Feature Requests** – Have an idea for improvement? Share it via a new issue with the `enhancement` label.
-- **Documentation** – Fix typos, improve explanations, or clarify usage in the `README.md` or `CHANGELOG.md`.
-- **Code Contributions** – Fork the repo, create a feature branch, and open a pull request when you're ready.
-- **UI Feedback** – Screenshots, layout suggestions, and polish ideas are welcome.
+[Open a bug report](https://github.com/marcmylemans/privateglue-public/issues/new?template=bug_report.yml). The form asks for your version and how you run PrivateGlue, which is usually all that is needed to reproduce it. Leave out passwords, API keys and real host names: issues are public.
 
-## ⚙️ Development Setup
+## Suggest a feature
+
+Check the [open feature requests](https://github.com/marcmylemans/privateglue-public/issues?q=is%3Aissue+is%3Aopen+label%3Aenhancement) first. If yours is there, give it a thumbs up: that is how we decide what comes next. If not, [open a feature request](https://github.com/marcmylemans/privateglue-public/issues/new?template=feature_request.yml) and describe what you are trying to do.
+
+Issues labelled `parked` are good ideas planned for later. Votes and comments on them still count.
+
+## Improve the documentation
+
+The user guide is at [privateglue.app/docs](https://privateglue.app/docs/). Found something wrong or unclear? Open an issue with the page name and what should change.
+
+## Code
+
+The source of each release is in [`.source/`](.source/). To run it locally with Docker:
 
 ```bash
 git clone https://github.com/marcmylemans/privateglue-public.git
-cd PrivateGlue
-docker-compose up --build
+cd privateglue-public/.source
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-The app runs at: `http://localhost:5000`
+Then open `http://localhost:5000`.
 
-## 🧪 Testing Your Changes
+`.source/` is replaced on every release, so please open an issue before you start on a larger change. Small, focused pull requests are welcome.
 
-Ensure your changes don’t break anything:
-- Test UI functionality in both light and dark mode
-- If editing core modules (like `credentials`, `notes`, or `devices`), try creating/editing entries
-- Use the `dev` or `test` branch if instructed
+## Security
 
-## 🚀 Guidelines
+Please do not report security problems in a public issue. See [SECURITY.md](SECURITY.md).
 
-- Keep pull requests small and focused.
-- Write clear commit messages.
-- Follow existing code formatting (Python 3.11 / Flask / Bootstrap 5).
-- Always use `flash()` for user feedback, and consistent UI button styles.
+## Code of conduct
 
-## 🔐 Security
-
-If you discover a security vulnerability, **please do not open a public issue.**  
-Instead, email [info@mylemans.online] to report it responsibly.
-
-## 🙌 Thank You
-
-Your contributions help make PrivateGlue better for home labbers, freelancers, and small teams everywhere. We’re glad you’re here.
+Be kind and assume good intent. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

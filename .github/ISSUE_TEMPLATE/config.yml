@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: User guide
+    url: https://privateglue.app/docs/
+    about: Installing, updating, backups, network scan, integrations and troubleshooting.
+  - name: Report a security problem
+    url: https://github.com/marcmylemans/privateglue-public/blob/main/SECURITY.md
+    about: Please do not open a public issue for a security problem. Read how to report it privately.
