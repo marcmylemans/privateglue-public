@@ -1,7 +1,9 @@
 """The Plan page under Administration (admins only)."""
-from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
+from flask import (Blueprint, abort, current_app, flash, g, make_response, redirect, render_template,
+                   request, url_for)
 from flask_login import login_required
 
+from backend.app_security import content_security_policy
 from backend.extensions import limiter
 from backend.utils import audit, user_limit
 from backend.utils.rbac import admin_required
@@ -32,9 +34,14 @@ def plan_page():
     _enabled_or_404()
     info, problem = client.plan()
     count, limit, can_add = user_limit.status()
-    return render_template("features/plan/plan.html", info=info or {}, problem=problem,
-                           count=count, limit=limit, can_add=can_add,
-                           status_label=STATUS_LABELS.get((info or {}).get("status", ""), ""))
+    response = make_response(render_template("features/plan/plan.html", info=info or {}, problem=problem,
+                           count=count, limit=limit, can_add=can_add, no_billing=client.NO_BILLING,
+                           status_label=STATUS_LABELS.get((info or {}).get("status", ""), "")))
+    # The button posts here, and the answer is a redirect to the payment provider's billing
+    # page. Browsers check that redirect against form-action too, so this one page allows it.
+    response.headers["Content-Security-Policy"] = content_security_policy(
+        getattr(g, "csp_nonce", ""), form_action=[h.rstrip("/") for h in client.BILLING_HOSTS])
+    return response
 
 
 @bp.route("/admin/plan/manage", methods=["POST"])

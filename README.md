@@ -24,7 +24,7 @@ Good for:
 - **Users and roles** (admin, editor, read-only), one-click backups and restore
 - Light, dark and system themes; works offline, loads nothing from a CDN and calls no other service unless you turn on an integration or notifications
 
-Screenshots: [privateglue.app](https://privateglue.app/#tour)
+Screenshots and a 60-second tour: [privateglue.app](https://privateglue.app/#tour). Tutorials and walkthroughs: [PrivateGlue on YouTube](https://www.youtube.com/@Private_Glue).
 
 **Full guide:** installing, updating, backups, the network probe, integrations and troubleshooting are in the [documentation](https://privateglue.app/docs/). What each version brought: [What's new](https://privateglue.app/docs/changelog/).
 

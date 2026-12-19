@@ -43,7 +43,9 @@ def make_csp_nonce():
     g.csp_nonce = secrets.token_urlsafe(16)
 
 
-def content_security_policy(nonce):
+def content_security_policy(nonce, form_action=()):
+    """form_action: extra https origins a form on this page may lead to (a form POST that
+    answers with a redirect to another site counts too). Only for the page that needs it."""
     return "; ".join([
         "default-src 'self'",
         f"script-src 'self' 'nonce-{nonce}'",
@@ -53,7 +55,7 @@ def content_security_policy(nonce):
         "connect-src 'self'",
         "object-src 'none'",
         "base-uri 'self'",
-        "form-action 'self'",
+        " ".join(["form-action 'self'", *form_action]),
         "frame-ancestors 'self'",
     ])
 

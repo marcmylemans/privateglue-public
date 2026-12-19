@@ -24,6 +24,7 @@
       {% endif %}
     </dl>
   </div>
+  {% if info.get('can_manage', true) %}
   <form method="POST" action="{{ url_for('plan.manage') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-actions">
@@ -31,5 +32,8 @@
     </div>
     <p class="form-text px-3 pb-3 mb-0">Opens the secure billing page of our payment provider. A bigger plan takes effect within a minute; this PrivateGlue restarts once, which takes a few seconds.</p>
   </form>
+  {% else %}
+  <p class="form-text px-3 pb-3 mb-0" id="noBilling">{{ no_billing }}</p>
+  {% endif %}
 </section>
 {% endblock %}
