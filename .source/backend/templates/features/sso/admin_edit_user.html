@@ -1,0 +1,17 @@
+{% set sso = feat.sso.status(user) %}
+{% if sso.linked %}
+<section class="panel" aria-labelledby="ssoUserTitle">
+  <div class="panel-header">
+    <h2 class="panel-title" id="ssoUserTitle"><i class="bi bi-person-badge" aria-hidden="true"></i> Sign in with {{ sso.name or 'a provider' }}</h2>
+    <span class="small"><span class="status-dot ok me-1" aria-hidden="true"></span>Linked</span>
+  </div>
+  <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <span class="small text-body-secondary">{% if sso.no_password %}This account has no password of its own. Removing the link locks it out until you set one above.{% else %}This user can sign in with a password or through the provider.{% endif %}</span>
+    <form method="POST" action="{{ url_for('sso.admin_unlink', user_id=user.id) }}" class="d-inline"
+          data-confirm="'{{ user.username }}' can no longer sign in through the provider." data-confirm-title="Remove the sign-in link?" data-confirm-ok="Remove">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-lg" aria-hidden="true"></i> Remove link</button>
+    </form>
+  </div>
+</section>
+{% endif %}

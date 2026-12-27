@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Sign-in provider · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="narrow-page">
+{{ ui.page_header('Sign-in provider', icon='person-badge', hint_text='Sign in with Pocket ID or another OpenID Connect provider. Passwords keep working.') }}
+
+{% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+
+<section class="panel" aria-labelledby="ssoCallbackTitle">
+  <div class="panel-header"><h2 class="panel-title" id="ssoCallbackTitle">1. At your provider</h2></div>
+  <div class="panel-body">
+    <label class="form-label" for="ssoCallback">Callback URL</label>
+    {{ ui.hint('Make an application (client) at your provider with this address.') }}
+    <div class="input-group">
+      <input type="text" class="form-control mono" id="ssoCallback" value="{{ callback }}" readonly>
+      {{ ui.copy_button(callback, 'Copy callback URL') }}
+    </div>
+    <div class="form-text"><a href="https://privateglue.app/docs/sign-in-with-a-provider/" target="_blank" rel="noopener">Learn more</a>
+      {{ ui.hint('Wrong address? Check TRUSTED_PROXIES and FORCE_HTTPS.') }}</div>
+    {% if callback.startswith('http://') and not callback.startswith('http://localhost') %}
+    <div class="alert alert-warning text-break mt-3 mb-0"><div>This address uses plain http. If you open PrivateGlue over https through a reverse proxy, set <code>TRUSTED_PROXIES=1</code> and <code>FORCE_HTTPS=true</code>, restart and register the https address shown here. If you really open it over plain http, Pocket ID only accepts that with <code>ALLOW_INSECURE_CALLBACK_URLS=true</code> in its settings.</div></div>
+    {% endif %}
+  </div>
+</section>
+
+<form method="POST" class="panel" autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="panel-header"><h2 class="panel-title">2. Here</h2></div>
+  <div class="panel-body">
+    <div class="mb-3">
+      <label class="form-label" for="name">Name on the button</label>
+      <input class="form-control" id="name" name="name" maxlength="60" value="{{ form.name }}" placeholder="Pocket ID">
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="issuer">Provider address (issuer)</label>
+      <input class="form-control" id="issuer" name="issuer" type="url" maxlength="300" value="{{ form.issuer }}" placeholder="https://id.example.com">
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="client_id">Client ID</label>
+      <input class="form-control mono" id="client_id" name="client_id" maxlength="300" value="{{ form.client_id }}">
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="client_secret">Client secret</label>
+      <input class="form-control" id="client_secret" name="client_secret" type="password" maxlength="500" autocomplete="new-password">
+      {% if form.has_secret %}<div class="form-text">Saved. Leave empty to keep it.</div>{% endif %}
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" value="1" id="enabled" name="enabled" {% if form.enabled %}checked{% endif %}>
+      <label class="form-check-label" for="enabled">Show the button on the sign-in page</label>
+    </div>
+    <hr>
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="checkbox" value="1" id="allow_new_users" name="allow_new_users" {% if form.allow_new_users %}checked{% endif %}>
+      <label class="form-check-label" for="allow_new_users">Make accounts for new people
+        <span class="d-block small text-body-secondary">Everyone your provider lets in can then read all passwords.</span>
+      </label>
+    </div>
+    <div class="mb-3 ms-4">
+      <label class="form-label" for="new_user_role">Role of a new account</label>
+      <select class="form-select" id="new_user_role" name="new_user_role">
+        {% for role in roles %}<option value="{{ role }}" {% if form.new_user_role == role %}selected{% endif %}>{{ 'Read-only' if role == 'readonly' else 'Editor' }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" value="1" id="trust_second_factor" name="trust_second_factor" {% if form.trust_second_factor %}checked{% endif %}>
+      <label class="form-check-label" for="trust_second_factor">Skip the two-factor code</label>
+      {{ ui.hint('Only if your provider asks for a passkey or second factor itself.') }}
+    </div>
+  </div>
+  <div class="form-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+</div>
+{% endblock %}

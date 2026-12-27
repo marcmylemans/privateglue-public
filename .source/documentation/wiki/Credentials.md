@@ -14,7 +14,7 @@ Everything below is optional. A credential with only a title and a password work
 
 ## Using a credential
 
-Open it to see the username and password. The password is hidden until you click the eye. The copy button copies it without showing it on screen.
+Open it to see the username and password. The password is hidden until you click the eye. The copy button copies it without showing it on screen. The page itself does not contain the password: it is fetched when you click, and that click is in the [activity log](Activity-log). Hidden extra fields and previous passwords work the same way.
 
 A credential linked to a device also shows on that device's page.
 
@@ -92,4 +92,4 @@ PrivateGlue records who opened a credential and who showed or copied a password.
 
 ## What it is not
 
-PrivateGlue documents the credentials of your infrastructure next to the devices they belong to. It is not a personal password manager: it has no browser extension, no auto-fill and no sharing with people outside.
+PrivateGlue documents the credentials of your infrastructure next to the devices they belong to. It is not a personal password manager: there is no sharing with people outside, and filling logins in the browser only works through the optional [browser extension](Browser-extension), which is off until you switch it on.

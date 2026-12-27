@@ -1,7 +1,9 @@
 import os
 import io, csv
+import json
 import ipaddress
-from backend.utils import audit, paging
+import requests
+from backend.utils import audit, edit_state, paging
 from backend.utils.device_picker import LOOKUP_LIMIT, device_choices
 from backend import features
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, Response, jsonify, abort, current_app
@@ -13,9 +15,9 @@ from backend.routes.notes import get_notes_linked_to_device
 from backend.models.credentials import Credential
 from backend.utils.rbac import admin_required, editor_required, readonly_required
 from backend.utils.security import constant_time_equals
-from backend.utils import netscan, probe_store
-from backend.utils.proxmox import get_proxmox_client, fetch_proxmox_details
-from proxmoxer import ProxmoxAPI
+from backend.utils import csv_import, netscan, probe_store
+from backend.utils.sqltext import sort_key
+from backend.utils.proxmox import fetch_proxmox_details, pick_credential
 from requests.exceptions import HTTPError
 from werkzeug.utils import secure_filename
 
@@ -48,7 +50,7 @@ def lookup_devices():
     query = Device.query
     if text:
         query = query.filter(paging.matches_any([Device.hostname, Device.ip_address, Device.device_type], text))
-    query = query.order_by(db.func.lower(Device.hostname), Device.id)
+    query = query.order_by(sort_key(Device.hostname), Device.id)
     found = query.limit(LOOKUP_LIMIT + 1).all()
     from backend.app_setup import device_icon_name  # app_setup imports this module
     address = features.get("address")
@@ -106,7 +108,7 @@ def list_devices():
     sort = request.args.get("sort") if request.args.get("sort") in SORT_COLUMNS else "hostname"
     descending = request.args.get("dir") == "desc"
     column = SORT_COLUMNS[sort]
-    key = db.func.lower(column)
+    key = sort_key(column)
     # Empty values last either way, like the old in-page sort; id keeps pages stable.
     order = [db.case((db.func.coalesce(column, "") == "", 1), else_=0),
              key.desc() if descending else key.asc(), Device.id]
@@ -195,6 +197,13 @@ def edit_device(id):
     device = Device.query.get_or_404(id)
 
     if request.method == "POST":
+        if edit_state.changed(request.form, edit_state.of_row(device)):
+            state = edit_state.of_row(device)
+            flash(edit_state.message("device"), "danger")
+            _apply_device_form(device)
+            page = render_template("devices/form.html", **_device_form_context(device=device, edit_state=state))
+            db.session.rollback()  # the typed values were only for showing, nothing is stored
+            return page, 409
         _apply_device_form(device)
         if not device.hostname:
             db.session.rollback()
@@ -206,13 +215,14 @@ def edit_device(id):
             for problem in problems:
                 flash(problem, "danger")
             return redirect(url_for("devices.edit_device", id=id))
+        device.revision = (device.revision or 0) + 1
         features.emit("device_saved", device, request.form, created=False)
         db.session.commit()
         audit.record("device.updated", "device", device.id, device.hostname)
         flash(f"Device '{device.hostname}' saved.", "success")
         return redirect(url_for("devices.view_device", id=device.id))
 
-    return render_template("devices/form.html", **_device_form_context(device=device))
+    return render_template("devices/form.html", **_device_form_context(device=device, edit_state=edit_state.of_row(device)))
 
 
 @devices_bp.route("/devices/clone/<int:id>", methods=["GET"])
@@ -292,8 +302,9 @@ def view_device(id):
         linked_notes=linked_notes,
         credentials=credentials,
         sources=_device_sources(device.id),
-        snmp_eligible=_snmp_eligible(device),
-        is_proxmox=(device.operating_system or "").lower() in ("proxmox", "proxmox ve"),
+        snmp_eligible=snmp_eligible(device),
+        is_proxmox=_is_proxmox(device),
+        proxmox_credential=pick_credential(device),
     )
 
 
@@ -312,17 +323,17 @@ def _device_sources(device_id):
 SNMP_TYPES = {"switch", "router", "accesspoint", "firewall"}
 
 
-def _snmp_eligible(device):
+def snmp_eligible(device):
     return bool(device.device_type and device.device_type.lower() in SNMP_TYPES)
 
 
 @devices_bp.route("/devices/<int:id>/snmp-status")
 @login_required
-@readonly_required
+@editor_required
 def snmp_status(id):
     """Checked asynchronously by the device page so an unreachable host never slows it down."""
     device = Device.query.get_or_404(id)
-    if not _snmp_eligible(device) or not device.ip_address:
+    if not snmp_eligible(device) or not device.ip_address:
         return jsonify({"available": False, "reason": "not-eligible"})
     try:
         from backend.utils.snmp import snmp_get
@@ -334,93 +345,98 @@ def snmp_status(id):
         return jsonify({"available": False})
 
 
-@devices_bp.route("/devices/<int:id>/credentials/add", methods=["GET", "POST"])
+@devices_bp.route("/devices/<int:id>/credentials/add")
 @login_required
 @editor_required
 def add_credential(id):
-    device = Device.query.get_or_404(id)
-    if request.method == "GET":
-        return redirect(url_for("credentials.add_credential", device_id=device.id))
-    if request.method == "POST":
-        credential = Credential(
-            title=request.form["title"],
-            username=request.form.get("username"),
-            password=request.form.get("password"),
-            notes=request.form.get("notes"),
-        )
-        # link to devices (many-to-many)
-        selected_ids = request.form.getlist("devices")
-        credential.devices = Device.query.filter(Device.id.in_(selected_ids)).all()
+    """An old address that may still be bookmarked."""
+    return redirect(url_for("credentials.add_credential", device_id=Device.query.get_or_404(id).id))
 
-        db.session.add(credential)
-        db.session.commit()
-        return redirect(url_for("devices.view_device", id=id))
-    
-    # GET: build a “dummy” credential object with defaults
-    class _Defaults: pass
-    defaults = _Defaults()
-    defaults.title    = device.hostname         # prefill Title
-    defaults.username = ""              # prefill Username
-    defaults.notes    = ""
-    defaults.devices  = [device]                # pre-select this device
 
-    # the devices for the "Used on devices" box (every device, or the linked ones on a big install)
-    all_devices = device_choices([device.id])
-    return render_template(
-        "credentials/form.html",
-        device=device,
-        credential=defaults,
-        all_devices=all_devices
-    )
+def _is_proxmox(device):
+    return (device.operating_system or "").lower() in ("proxmox", "proxmox ve")
 
-    return render_template("credentials/form.html", device=device, credential=None)
 
-@devices_bp.route("/devices/<int:id>/credentials/edit/<int:cred_id>", methods=["GET", "POST"])
+@devices_bp.route("/devices/<int:id>/fetch_info", methods=["POST"])
 @login_required
 @editor_required
-def edit_credential(id, cred_id):
-    credential = Credential.query.get_or_404(cred_id)
-    if request.method == "POST":
-        credential.title = request.form["title"]
-        credential.username = request.form.get("username")
-        credential.password = request.form.get("password")
-        credential.notes = request.form.get("notes")
-        db.session.commit()
-        return redirect(url_for("devices.view_device", id=id))
-
-    return render_template("credentials/form.html", device=credential.device, credential=credential)
-
-@devices_bp.route("/devices/<int:id>/credentials/delete/<int:cred_id>", methods=["POST"])
-@login_required
-@admin_required
-def delete_credential(id, cred_id):
-    credential = Credential.query.get_or_404(cred_id)
-    db.session.delete(credential)
-    db.session.commit()
-    return redirect(url_for("devices.view_device", id=id))
-
-@devices_bp.route('/devices/<int:id>/fetch_info')
-@login_required
-@readonly_required
 def fetch_device_info(id):
+    """Sign in to a Proxmox VE host with a linked credential and show what runs there. This
+    sends a stored password to the device's address, so it is a deliberate click by someone
+    who may edit that address, and the certificate is checked unless they say otherwise."""
     device = Device.query.get_or_404(id)
-    if (device.operating_system or "").lower() not in ('proxmox', 'proxmox ve'):
+    back = redirect(url_for('devices.view_device', id=id))
+    if not _is_proxmox(device):
         flash("Fetch only supported for Proxmox devices.", "warning")
-        return redirect(url_for('devices.view_device', id=id))
-
+        return back
+    if not device.ip_address:
+        flash("Add an IP address to this device first.", "warning")
+        return back
+    cred = pick_credential(device, request.form.get("credential_id", type=int))
+    if cred is None:
+        flash("Choose which linked credential to sign in with.", "warning")
+        return back
+    skip_tls = request.form.get("skip_tls_check") == "1"
+    audit.record("credential.used_for_proxmox", "credential", cred.id, cred.title,
+                 detail=f"For {device.hostname} ({device.ip_address})")
+    db.session.commit()
     try:
-        details = fetch_proxmox_details(device)
+        details = fetch_proxmox_details(device, cred, verify_tls=not skip_tls)
         return render_template(
             'devices/proxmox_info.html',
             device=device,
-            details=details
+            details=details,
+            credential=cred,
+            skip_tls=skip_tls,
         )
+    except requests.exceptions.SSLError:
+        flash("The host's certificate is not trusted, so the password was not sent. If this is your own host "
+              "with its standard self-signed certificate, tick \"Accept a self-signed certificate\" and try again.",
+              "danger")
     except Exception as e:
         # The full error can contain internal addresses or parts of the request; keep it
         # in the server log and show only its kind.
         print(f"[proxmox] fetch failed for device {id}: {e}")
         flash(f"Could not fetch Proxmox info ({type(e).__name__}). Check the address and the linked credential.", "danger")
-        return redirect(url_for('devices.view_device', id=id))
+    return back
+
+def _import_rows(rows, add_existing=False):
+    """Add a device for every row with a host name, and say which rows were left out.
+
+    A host name that is already in the list (or earlier in the same file) is skipped unless
+    ``add_existing`` is set, so uploading a file a second time does not double the list.
+    Capitals do not count."""
+    named = [row for row in rows if row.get('hostname')]
+    unnamed = len(rows) - len(named)
+    duplicates = []
+    if not add_existing:
+        seen = {name.strip().casefold() for name, in db.session.query(Device.hostname)}
+        new = []
+        for row in named:
+            key = row['hostname'].strip().casefold()
+            if key in seen:
+                duplicates.append(row['hostname'])
+            else:
+                seen.add(key)
+                new.append(row)
+        named = new
+    db.session.add_all(Device(**row) for row in named)
+    db.session.commit()
+
+    note = ''
+    if duplicates:
+        shown = ', '.join(duplicates[:5])
+        if len(duplicates) > 5:
+            shown += f' and {len(duplicates) - 5} more'
+        note += (f" Skipped {len(duplicates)} row{'s' if len(duplicates) != 1 else ''} with a hostname that is "
+                 f"already in the list: {shown}. To add them anyway, upload only those rows and tick "
+                 "\"Also add hostnames that already exist\".")
+    if unnamed:
+        note += f" {unnamed} row{'s' if unnamed != 1 else ''} without a hostname {'were' if unnamed != 1 else 'was'} skipped."
+    flash(f"Imported {len(named)} device{'s' if len(named) != 1 else ''}.{note}",
+          'success' if named and not duplicates else 'warning')
+    return redirect(url_for('devices.list_devices'))
+
 
 # Step 1: wizard entry point (GET shows form; POST processes upload)
 @devices_bp.route('/devices/import', methods=['GET','POST'])
@@ -433,75 +449,39 @@ def import_devices():
         'serial_number','license_key','location'
     ]
     if request.method == 'POST':
+        add_existing = request.form.get('add_existing') == '1'
         # If mapping form was submitted
         if 'csv_content' in request.form:
-            import json
-            csv_content = request.form['csv_content']
-            stream = io.StringIO(json.loads(csv_content))
-            reader = csv.DictReader(stream)
-            # Build mapping from form
+            try:
+                headers, rows = csv_import.read(json.loads(request.form['csv_content']))
+            except ValueError as exc:   # CsvError, or a form that was not sent by the page
+                flash(str(exc) if isinstance(exc, csv_import.CsvError) else 'Upload the file again.', 'danger')
+                return redirect(url_for('devices.import_devices'))
             field_map = {field: request.form.get(f'map_{field}') for field in expected_fields}
-            created = 0
-            for row in reader:
-                device_kwargs = {field: row.get(field_map[field]) for field in expected_fields if field_map[field]}
-                if not device_kwargs.get('hostname'):
-                    continue  # skip if no hostname
-                device = Device(**device_kwargs)
-                db.session.add(device)
-                created += 1
-            db.session.commit()
-            flash(f'Imported {created} devices.', 'success')
-            return redirect(url_for('devices.list_devices'))
+            return _import_rows([{field: row.get(name) for field, name in field_map.items() if name}
+                                 for row in rows], add_existing)
 
         file = request.files.get('csvfile')
-        if not file or not file.filename.endswith('.csv'):
+        if not file or not (file.filename or '').lower().endswith('.csv'):
             flash('Choose a .csv file.', 'danger')
             return redirect(request.url)
-
-        # Try to decode with utf-8, fallback to utf-16 or latin-1
-        file_bytes = file.stream.read()
-        for encoding in ['utf-8-sig', 'utf-16', 'latin-1']:
-            try:
-                decoded = file_bytes.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                decoded = None
-        if decoded is None:
-            flash('Could not read the CSV file. Save it as UTF-8, UTF-16 or Latin-1 and try again.', 'danger')
+        try:
+            text = csv_import.decode(file.stream.read())
+            csv_headers, rows = csv_import.read(text)
+        except csv_import.CsvError as exc:
+            flash(str(exc), 'danger')
             return redirect(request.url)
 
-        stream = io.StringIO(decoded)
-        reader = csv.DictReader(stream)
-        csv_headers = reader.fieldnames
         if set(csv_headers) != set(expected_fields):
             # Headers do not match, show mapping form
             return render_template(
                 'devices/import_map.html',
-                csv_headers=csv_headers,
+                csv_headers=[name for name in csv_headers if name],
                 expected_fields=expected_fields,
-                csv_content=stream.getvalue()
+                csv_content=text,
+                add_existing=add_existing
             )
-
-        # ...existing code for normal import...
-        created = 0
-        for row in reader:
-            device = Device(
-                hostname=row['hostname'],
-                ip_address=row.get('ip_address'),
-                mac_address=row.get('mac_address'),
-                device_type=row.get('device_type'),
-                operating_system=row.get('operating_system'),
-                os_version=row.get('os_version'),
-                serial_number=row.get('serial_number'),
-                license_key=row.get('license_key'),
-                location=row.get('location'),
-            )
-            db.session.add(device)
-            created += 1
-
-        db.session.commit()
-        flash(f'Imported {created} devices.', 'success')
-        return redirect(url_for('devices.list_devices'))
+        return _import_rows(rows, add_existing)
 
     # GET → render upload/download form
     return render_template('devices/import.html')

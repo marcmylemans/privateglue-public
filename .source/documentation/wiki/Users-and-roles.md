@@ -13,6 +13,7 @@ The account created on the setup screen is the administrator. After that there i
 | Add and change devices, notes and credentials | | yes | yes |
 | Import devices (CSV, discovered devices) | | yes | yes |
 | Upload attachments | | yes | yes |
+| Read live details from a device (Proxmox VE, SNMP) | | yes | yes |
 | Delete devices, notes, credentials and attachments | | | yes |
 | See the activity log | | | yes |
 | Manage accounts | | | yes |
@@ -41,7 +42,9 @@ Under **Users** you can change a role, set a new password or delete an account.
 
 Open the menu with your name at the top right and choose **Profile & password** to change your password. Changing it signs out your other devices.
 
-The same page is where you turn on [two-factor sign-in](Two-factor-sign-in).
+The same page is where you turn on [two-factor sign-in](Two-factor-sign-in). To let people sign
+in with Pocket ID, Authentik or another provider, see
+[Sign-in with a provider](Sign-in-with-a-provider).
 
 ## Forgotten password
 

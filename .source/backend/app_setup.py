@@ -17,6 +17,7 @@ from backend.extensions import csrf, db
 from backend.models.credentials import Credential
 from backend.models.devices import Device
 from backend.utils import paging, paths
+from backend.utils.sqltext import fold, sort_key
 
 
 DEVICE_TYPE_ICONS = {
@@ -226,35 +227,25 @@ def register_core_routes(app):
         device_total = note_total = credential_total = 0
 
         if query:
-            like = f"%{query}%"
-            device_query = Device.query.filter(
-                db.or_(
-                    Device.hostname.ilike(like),
-                    Device.ip_address.ilike(like),
-                    Device.mac_address.ilike(like),
-                    Device.device_type.ilike(like),
-                    Device.operating_system.ilike(like),
-                    Device.location.ilike(like),
-                    Device.serial_number.ilike(like),
-                )
-            )
+            device_query = Device.query.filter(paging.matches_any(
+                [Device.hostname, Device.ip_address, Device.mac_address, Device.device_type,
+                 Device.operating_system, Device.location, Device.serial_number], query))
             device_total = device_query.count()
-            device_results = device_query.order_by(Device.hostname).limit(SEARCH_LIMIT).all()
+            device_results = device_query.order_by(sort_key(Device.hostname), Device.id).limit(SEARCH_LIMIT).all()
 
-            credential_query = Credential.query.filter(
-                db.or_(Credential.title.ilike(like), Credential.username.ilike(like), Credential.address.ilike(like))
-            )
+            credential_query = Credential.query.filter(paging.matches_any(
+                [Credential.title, Credential.username, Credential.address], query))
             credential_total = credential_query.count()
-            credential_results = credential_query.order_by(Credential.title).limit(SEARCH_LIMIT).all()
+            credential_results = credential_query.order_by(sort_key(Credential.title), Credential.id).limit(SEARCH_LIMIT).all()
 
             # Notes are files: each one is still read to match its text, but only the ones
             # shown get a snippet, and the page holds at most SEARCH_LIMIT of them.
-            q = query.lower()
+            q = fold(query)
             hits = []
             for n in _load_notes_with_meta():
-                title_hit = q in n["filename"].lower()
-                tag_hit = any(q in t.lower() for t in n["tags"])
-                body_hit = q in n["content"].lower()
+                title_hit = q in fold(n["filename"])
+                tag_hit = any(q in fold(t) for t in n["tags"])
+                body_hit = q in fold(n["content"])
                 if title_hit or tag_hit or body_hit:
                     rank = 0 if title_hit else (1 if tag_hit else 2)
                     hits.append((rank, n["filename"].lower(), n["folder"].lower(), n, body_hit))

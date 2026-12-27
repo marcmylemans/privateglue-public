@@ -36,7 +36,7 @@ from datetime import datetime
 from cryptography.fernet import Fernet, InvalidToken
 from werkzeug.security import generate_password_hash
 
-from backend.utils import paths
+from backend.utils import backup, backup_crypto, paths
 from backend.utils.backup import _is_allowed_member, _is_safe_member, write_backup_zip
 
 DEFAULT_MAX_MB = 2048
@@ -58,6 +58,10 @@ class RestoreError(Exception):
     """A backup that cannot be restored. The message is plain and safe to show."""
 
 
+class PasswordNeeded(RestoreError):
+    """The backup has a password, and none that opens it was given."""
+
+
 def max_upload_bytes():
     """The largest backup zip an upload may be, from PG_RESTORE_MAX_MB (default 2048)."""
     try:
@@ -76,16 +80,33 @@ def hosted_owner():
 
 def backup_path(filename):
     """The full path of a backup in the backups folder, or None when the name is not one
-    of the zips there. Never builds a path from user input."""
+    of the backups there. Never builds a path from user input."""
     try:
         names = os.listdir(paths.BACKUP_DIR)
     except OSError:
         return None
-    if filename in names and filename.endswith(".zip"):
+    if filename in names and backup.is_backup_name(filename):
         path = os.path.join(paths.BACKUP_DIR, filename)
         if os.path.isfile(path):
             return path
     return None
+
+
+def holds_no_accounts(path):
+    """Whether this backup is from an install that had no accounts yet, so there is nothing
+    in it to restore. False when that cannot be told (a password, a damaged or foreign file):
+    the restore itself then says what is wrong."""
+    if backup_crypto.is_encrypted(path):
+        return False
+    try:
+        with zipfile.ZipFile(path) as archive, tempfile.TemporaryDirectory(dir=paths.DATA_DIR) as folder:
+            conn = sqlite3.connect(archive.extract("app.db", folder))
+            try:
+                return conn.execute("SELECT COUNT(*) FROM user").fetchone()[0] == 0
+            finally:
+                conn.close()
+    except Exception:
+        return False
 
 
 # --- staging and checks -------------------------------------------------------------
@@ -174,10 +195,42 @@ def _check_key(key_path, sample):
                            "database. Nothing was changed.")
 
 
-def _stage(zip_path):
+def own_password():
+    """The password this install puts on its own backups, or None."""
+    from backend import features
+    feature = features.get("backups")
+    try:
+        return feature.password() if feature else None
+    except Exception:  # no table yet, or saved with another key
+        return None
+
+
+def _open_protected(path, staging, password):
+    """Decrypt a protected backup into the staging folder and return the zip. Without a
+    password, this install's own one is tried."""
+    if shutil.disk_usage(paths.DATA_DIR).free < os.path.getsize(path) * 4:
+        raise RestoreError("There is not enough free disk space to restore this backup.")
+    given = password or own_password()
+    if not given:
+        raise PasswordNeeded("This backup has a password. Enter it to restore the backup.")
+    plain = os.path.join(staging, ".opened.zip")
+    try:
+        backup_crypto.decrypt(path, plain, given)
+    except backup_crypto.WrongPassword:
+        if not password:
+            raise PasswordNeeded("This backup was made with another password. Enter that one.")
+        raise PasswordNeeded("That password does not open this backup, or the file is damaged.")
+    return plain
+
+
+def _stage(zip_path, password=None):
     staging = _new_staging_dir()
     try:
+        if backup_crypto.is_encrypted(zip_path):
+            zip_path = _open_protected(zip_path, staging, password)
         created = _unpack(zip_path, staging)
+        if os.path.dirname(zip_path) == staging:
+            os.remove(zip_path)
         counts, sample = _check_database(os.path.join(staging, "app.db"))
         _check_key(os.path.join(staging, "secret.key"), sample)
     except Exception:
@@ -190,10 +243,10 @@ def _stage(zip_path):
     return staging, {"created": created, "counts": counts}
 
 
-def inspect(zip_path):
+def inspect(zip_path, password=None):
     """Check a backup and say what it holds, without changing anything.
     Returns {"created": datetime, "counts": {...}}. Raises RestoreError."""
-    staging, summary = _stage(zip_path)
+    staging, summary = _stage(zip_path, password)
     shutil.rmtree(staging, ignore_errors=True)
     return summary
 
@@ -325,12 +378,12 @@ def record_pending_audit():
             pass
 
 
-def restore(zip_path, username=None, safety_backup=True):
+def restore(zip_path, username=None, safety_backup=True, password=None):
     """Restore a backup over the current data. Returns the safety backup's file name (or
     None) and the summary. Raises RestoreError when the backup is refused or the restore
     failed; in that case the current data is unchanged or has been put back."""
-    staging, summary = _stage(zip_path)
-    safety_name = None
+    staging, summary = _stage(zip_path, password)
+    safety_name, safety_password = None, own_password()
     try:
         _prepare_database(os.path.join(staging, "app.db"))
         if safety_backup:
@@ -351,10 +404,30 @@ def restore(zip_path, username=None, safety_backup=True):
                 raise RestoreError("The restore failed halfway. The data from before the restore "
                                    "was put back.")
             raise RestoreError("The restore failed while putting files in place.")
+        if safety_name and safety_password:
+            safety_name = _protect(safety_name, safety_password)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     _write_pending_audit(username, os.path.basename(zip_path))
     return safety_name, summary
+
+
+def _protect(name, password):
+    """Give the before-restore backup the password the replaced install used. Only now: until
+    the restore is done it has to be there to go back to."""
+    plain = os.path.join(paths.BACKUP_DIR, name)
+    protected = plain[:-len(".zip")] + backup_crypto.SUFFIX
+    try:
+        backup_crypto.encrypt(plain, protected, password)
+        os.remove(plain)
+        return os.path.basename(protected)
+    except Exception as exc:
+        print(f"[WARN] The before-restore backup has no password on it: {type(exc).__name__}")
+        try:
+            os.remove(protected)
+        except OSError:
+            pass
+        return name
 
 
 def _roll_back(safety_zip):
@@ -395,10 +468,12 @@ def save_upload():
         except ValidationError:
             raise RestoreError("The form expired. Open the page again and retry.")
     upload = files.get("backup_file")
-    if not upload or not upload.filename or not upload.filename.lower().endswith(".zip"):
-        raise RestoreError("Choose a backup .zip file to upload.")
-    base = secure_filename(upload.filename)[:-4] or "backup"
-    name = f"uploaded-{datetime.now():%Y-%m-%d_%H-%M-%S}-{base}.zip"
+    if not upload or not upload.filename or not backup.is_backup_name(upload.filename):
+        raise RestoreError("Choose a backup file (.zip or .pgbackup) to upload.")
+    base, suffix = os.path.splitext(secure_filename(upload.filename))
+    if suffix.lower() not in (".zip", backup_crypto.SUFFIX):  # a name with no plain letters
+        base, suffix = "backup", os.path.splitext(upload.filename)[1]
+    name = f"uploaded-{datetime.now():%Y-%m-%d_%H-%M-%S}-{base or 'backup'}{suffix.lower()}"
     os.makedirs(paths.BACKUP_DIR, exist_ok=True)
     upload.save(os.path.join(paths.BACKUP_DIR, name))
     return name

@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="narrow-page">
-{{ ui.page_header('Match your columns', "Your file's headers don't match the template. Tell us which column holds what. Columns that look like a match are pre-selected.", icon='arrow-left-right') }}
+{{ ui.page_header('Match your columns', icon='arrow-left-right', hint_text='Say what each column holds.') }}
 
 {% set labels = {'hostname': 'Hostname', 'ip_address': 'IP address', 'mac_address': 'MAC address', 'device_type': 'Type', 'operating_system': 'Operating system', 'os_version': 'OS version', 'serial_number': 'Serial number', 'license_key': 'License key', 'location': 'Location'} %}
 <form method="post" action="{{ url_for('devices.import_devices') }}" class="panel">
@@ -27,6 +27,11 @@
       </div>
     </div>
     {% endfor %}
+    <div class="form-check mt-3">
+      <input type="checkbox" class="form-check-input" id="addExisting" name="add_existing" value="1" aria-describedby="addExistingHelp" {% if add_existing %}checked{% endif %}>
+      <label class="form-check-label" for="addExisting">Also add hostnames that already exist</label>
+      {{ ui.hint('Off: skips hostnames you already have.', id='addExistingHelp') }}
+    </div>
   </div>
   <div class="form-actions">
     <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Import devices</button>

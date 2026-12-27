@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Set up PrivateGlue</title>
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="options.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body class="options">
+  <header class="top">
+    <img src="icons/logo.svg" alt="" class="logo" width="32" height="32">
+    <div class="who"><h1>Set up the PrivateGlue extension</h1>
+      <p class="muted">Test build. Connects to your own PrivateGlue server.</p></div>
+  </header>
+  <main>
+    <form id="setup">
+      <div class="field">
+        <label for="server">Server address</label>
+        <input type="text" id="server" name="server" placeholder="https://privateglue.home.lan" autocomplete="url" spellcheck="false" required>
+        <p class="note">The address you open PrivateGlue on. The browser asks once whether the extension may talk to it.</p>
+      </div>
+      <div class="field">
+        <label for="username">Your username</label>
+        <input type="text" id="username" name="username" autocomplete="username" spellcheck="false" required>
+        <p class="note">You enter your password when you unlock the extension, never here.</p>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+      <button class="btn primary" type="submit" id="save">Save and connect</button>
+    </form>
+    <section id="done" hidden>
+      <p class="ok" role="status">✓ <span id="done-text"></span></p>
+      <p>Pin the extension to the toolbar (the puzzle piece icon, then the pin next to PrivateGlue) and click it on a login page to unlock.</p>
+    </section>
+    <section>
+      <h2>How it keeps your passwords safe</h2>
+      <ul class="note">
+        <li>It fills a login only when you click Fill, and only on the address saved for that login or its device.</li>
+        <li>A page that only looks like a saved address gets no Fill and a warning.</li>
+        <li>Passwords are fetched from your server for one fill or copy and never stored in the browser.</li>
+        <li>It locks itself after 30 minutes without use and when the browser closes. Changing your password signs it out.</li>
+        <li>Every fill and copy shows in the activity log in PrivateGlue.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

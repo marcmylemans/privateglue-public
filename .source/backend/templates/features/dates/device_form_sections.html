@@ -1,3 +1,4 @@
+{% import '_macros.html' as ui %}
 {# Dates to watch on the device form. Rows post as repeated fields: dates_kind, dates_label, dates_on, dates_note. #}
 {% set dates_feat = feat.dates %}
 {% set dates_rows = dates_feat.form_rows(device, clone | default(false)) %}
@@ -32,8 +33,7 @@
 </div>
 {%- endmacro %}
 <div class="form-section" id="datesSection">
-  <h2 class="form-section-title"><i class="bi bi-calendar-event" aria-hidden="true"></i> Dates to watch</h2>
-  <p class="form-section-desc">Warranty, support, licence and certificate end dates. Within {{ dates_feat.warn_days }} days they show on the dashboard.</p>
+  <h2 class="form-section-title"><i class="bi bi-calendar-event" aria-hidden="true"></i> Dates to watch {{ ui.hint('Warranty, licence and certificate end dates.') }}</h2>
   <input type="hidden" name="dates_present" value="1">
   <div class="dates-head d-none d-sm-flex row g-2" aria-hidden="true">
     <div class="col-sm-4 form-label">Kind</div>
@@ -45,6 +45,6 @@
     {% if dates_rows | length < dates_feat.max_per_device %}{{ dates_row(dates_rows | length + 1, None) }}{% endif %}
   </div>
   <template id="datesRowTemplate">{{ dates_row('__N__', None) }}</template>
-  <div class="form-text mt-2" id="datesHelp">Rows without a date are not saved. Up to {{ dates_feat.max_per_device }} per device.</div>
+  <div class="form-text mt-2" id="datesHelp">Rows without a date are not saved.</div>
   <button type="button" class="btn btn-outline-secondary btn-sm mt-2" data-dates-add hidden><i class="bi bi-plus-lg" aria-hidden="true"></i> Add a date</button>
 </div>

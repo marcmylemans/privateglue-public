@@ -3,7 +3,7 @@
 {% block title %}Activity · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{% call ui.page_header('Activity', 'Who looked at, copied or changed what. Administrators only. Entries cannot be edited.', icon='clock-history') %}
+{% call ui.page_header('Activity', hint_text='Passwords are never logged.', icon='clock-history') %}
   <a href="{{ url_for('audit.export', **filter_args()) }}" class="btn btn-outline-secondary"><i class="bi bi-download" aria-hidden="true"></i> Export CSV</a>
 {% endcall %}
 
@@ -100,8 +100,4 @@
 </div>
 {% endif %}
 
-<p class="small text-body-secondary mt-4 mb-0">
-  <i class="bi bi-info-circle" aria-hidden="true"></i>
-  Recorded: opening a credential, showing or copying a password, code or extra field, every change and delete, sign-ins and failed sign-ins, and changes to settings and users. The password itself is never written to the log.
-</p>
 {% endblock %}

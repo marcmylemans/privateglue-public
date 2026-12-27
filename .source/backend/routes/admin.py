@@ -6,12 +6,14 @@ from backend.models.users import User
 from backend.models.devices import Device
 from backend.models.credentials import Credential
 from backend.extensions import db
-from backend.utils.backup import write_backup_zip
+from backend.utils import backup as backup_util
 from backend.utils import audit, user_limit
 from backend.utils import restore as restore_util
 from backend.utils.reboot import restart_app
 from backend.extensions import csrf, limiter
 from backend import features
+from backend.features.sso import service as sso
+from backend.integrations import scheduler
 import os, sys
 import zipfile
 import socket
@@ -40,16 +42,47 @@ def get_app_version():
 @login_required
 @admin_required
 def create_backup():
-    backup_dir = paths.BACKUP_DIR
-    os.makedirs(backup_dir, exist_ok=True)
+    try:
+        filename = backup_util.create(f"backup-{datetime.now():%Y-%m-%d_%H-%M-%S}",
+                                      features.get("backups").password())
+    except backup_util.BackupError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("admin.about_page") + "#backups")
+    audit.record("backup.created", detail=filename)
 
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
-    zip_filename = f"backup-{timestamp}.zip"
-    write_backup_zip(os.path.join(backup_dir, zip_filename))
-    audit.record("backup.created", detail=zip_filename)
-
-    flash(f"Backup {zip_filename} created. Download it from the list below.", "success")
+    flash(f"Backup {filename} created. Download it from the list below.", "success")
     return redirect(url_for("admin.about_page") + "#backups")
+
+
+@admin_bp.route("/admin/backup/settings", methods=["POST"])
+@login_required
+@admin_required
+def save_backup_settings():
+    feature = features.get("backups")
+    back = redirect(url_for("admin.about_page") + "#backup-settings")
+    if current_app.config.get("DEMO_MODE"):
+        flash("Backup settings cannot be changed in demo mode.", "warning")
+        return back
+    hour, keep = request.form.get("hour", type=int), request.form.get("keep", type=int)
+    password = request.form.get("backup_password", "")
+    remove = request.form.get("remove_password") == "1"
+    problem = None
+    if hour is None or not 0 <= hour <= 23:
+        problem = "Choose an hour from the list."
+    elif keep is None or not 1 <= keep <= feature.max_keep:
+        problem = f"Keep between 1 and {feature.max_keep} backups."
+    elif password and not remove and len(password) < feature.min_password:
+        problem = f"A backup password needs at least {feature.min_password} characters."
+    elif password and not remove and password != request.form.get("backup_password_again", ""):
+        problem = "The two backup passwords are not the same."
+    if problem:
+        flash(problem + " Nothing was saved.", "danger")
+        return back
+    feature.save(request.form.get("enabled") == "1", hour, keep, password=password, remove_password=remove)
+    audit.record("backup.settings_changed",
+                 detail="Password removed." if remove else "Password set." if password else None)
+    flash("Backup settings saved.", "success")
+    return back
 
 
 @admin_bp.route("/admin/download/<filename>")
@@ -86,6 +119,8 @@ def upload_restore():
         return redirect(url_for("admin.about_page") + "#backups")
     try:
         restore_util.inspect(os.path.join(paths.BACKUP_DIR, name))
+    except restore_util.PasswordNeeded:
+        pass  # the next page asks for it
     except restore_util.RestoreError as exc:
         # Do not keep a file that can never be restored in the backups list.
         os.remove(os.path.join(paths.BACKUP_DIR, name))
@@ -117,22 +152,25 @@ def restore_backup(filename):
             return redirect(url_for("admin.restore_backup", filename=filename))
         username = current_user.username
         try:
-            safety_name, _ = restore_util.restore(zip_path, username=username)
+            safety_name, _ = restore_util.restore(zip_path, username=username,
+                                                  password=request.form.get("backup_password") or None)
         except restore_util.RestoreError as exc:
             flash(f"Restore failed: {exc}", "danger")
             return redirect(url_for("admin.restore_backup", filename=filename))
-        logout_user()
         session.clear()
+        logout_user()  # after clear(): it leaves a note to drop the "keep me signed in" cookie
         return render_template("auth/restore_done.html", restarting=restart_app(),
                                safety_name=safety_name)
 
+    summary = problem = needs_password = None
     try:
         summary = restore_util.inspect(zip_path)
-        problem = None
+    except restore_util.PasswordNeeded as exc:
+        needs_password = str(exc)
     except restore_util.RestoreError as exc:
-        summary, problem = None, str(exc)
+        problem = str(exc)
     return render_template("admin/restore_confirm.html", filename=filename, summary=summary,
-                           problem=problem, phrase=RESTORE_PHRASE,
+                           problem=problem, needs_password=needs_password, phrase=RESTORE_PHRASE,
                            max_mb=restore_util.max_upload_bytes() // (1024 * 1024))
 
 
@@ -156,7 +194,8 @@ def edit_user(user_id):
         role_changed = False
         new_role = request.form.get("role")
         if new_role in ["admin", "editor", "readonly"]:
-            if user.role == "admin" and new_role != "admin" and User.query.filter_by(role="admin").count() <= 1:
+            if user.role == "admin" and new_role != "admin" and (
+                    User.query.filter_by(role="admin").count() <= 1 or sso.is_last_local_admin(user)):
                 flash("This is the only admin account. Make someone else an admin first.", "danger")
                 return redirect(url_for("admin.edit_user", user_id=user.id))
             if new_role != user.role:
@@ -199,6 +238,10 @@ def delete_user(user_id):
     # Prevent deletion of your own account
     if user.id == current_user.id:
         flash("You cannot delete your own account.", "danger")
+        return redirect(url_for("admin.list_users"))
+    if sso.is_last_local_admin(user):
+        flash("This is the only administrator with a password. Set a password for another "
+              "administrator first.", "danger")
         return redirect(url_for("admin.list_users"))
 
     features.emit("user_deleted", user)
@@ -295,14 +338,7 @@ def about_page():
     }
     counts = {"Users": user_count, "Devices": device_count, "Notes": note_count, "Credentials": credential_count}
 
-    backup_dir = paths.BACKUP_DIR
-    backups = []
-    if os.path.isdir(backup_dir):
-        for name in os.listdir(backup_dir):
-            if name.endswith(".zip"):
-                path = os.path.join(backup_dir, name)
-                backups.append({"name": name, "size": os.path.getsize(path), "mtime": os.path.getmtime(path)})
-    backups.sort(key=lambda b: b["mtime"], reverse=True)
-
-    return render_template("admin/about.html", system_info=system_info, counts=counts, backups=backups,
+    return render_template("admin/about.html", system_info=system_info, counts=counts, backups=backup_util.list_backups(),
+                           backup_settings=features.get("backups").shown(),
+                           scheduler_off=not scheduler.is_on(),
                            restore_max_mb=restore_util.max_upload_bytes() // (1024 * 1024))

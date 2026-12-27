@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block title %}Off-site copies · {{ APP_NAME }}{% endblock %}
+
+{% block content %}
+{{ ui.page_header('Off-site copies', 'Backups in ' ~ settings.bucket ~ ('/' ~ settings.folder if settings.folder else ''), icon='cloud-download') }}
+
+<p><a href="{{ url_for('admin.about_page') }}#offsite-backups"><i class="bi bi-arrow-left" aria-hidden="true"></i> System &amp; backups</a></p>
+
+<section class="panel">
+  {% if problem %}
+  <div class="panel-body"><div class="alert alert-danger mb-0" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div>{{ problem }}</div></div></div>
+  {% elif copies %}
+  <ul class="item-list">
+    {% for c in copies %}
+    <li>
+      <span class="item-icon"><i class="bi bi-file-earmark-lock" aria-hidden="true"></i></span>
+      <div class="item-main">
+        <span class="item-title mono" style="white-space: normal; overflow-wrap: anywhere">{{ c.name }}</span>
+        <span class="item-meta">{{ (c.size / 1024) | round(1) }} KB · {{ 'scheduled' if c.scheduled else 'made by hand' }}</span>
+      </div>
+      <form method="POST" action="{{ url_for('offsite_backups.fetch') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="name" value="{{ c.name }}">
+        <button type="submit" class="btn btn-outline-secondary btn-sm" aria-label="Fetch and restore {{ c.name }}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-sm-inline">Fetch and restore</span></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="panel-footer small text-body-secondary">Fetching puts the file in the backups list and shows what it holds. Nothing changes until you confirm the restore.</div>
+  {% else %}
+    {{ ui.empty_state('cloud', 'No copies there yet', 'A copy appears a few minutes after the next backup with a password.') }}
+  {% endif %}
+</section>
+{% endblock %}

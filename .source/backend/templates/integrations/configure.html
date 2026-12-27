@@ -27,7 +27,6 @@
           <option value="{{ value }}" {% if row.interval_minutes == value %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
-      <div class="form-text">With "Manual only" nothing happens until you press Sync now.</div>
     </div>
     {% endif %}
   </div>
@@ -70,7 +69,6 @@
       {% if field.help %}<div class="form-text">{{ field.help }}</div>{% endif %}
     </div>
     {% endfor %}
-    <p class="small text-body-secondary mb-0"><i class="bi bi-shield-lock" aria-hidden="true"></i> Tokens and passwords are stored encrypted, with the same key as your credentials, and are never shown again.</p>
   </div>
 
   <div class="form-actions">
@@ -94,6 +92,7 @@
         <button type="submit" class="btn btn-primary btn-sm" {% if not row.enabled %}disabled title="Turn the integration on first"{% endif %}><i class="bi bi-play-fill" aria-hidden="true"></i> Sync now</button>
       </form>
       {% endif %}
+      {{ ui.hint('Uses the saved settings.') }}
     </div>
   </div>
   <div class="panel-body">
@@ -106,7 +105,6 @@
         <span class="text-body-secondary">· turn it on and save to be able to sync</span>
       {% endif %}
     </p>
-    <p class="small text-body-secondary">Both buttons use the saved settings. Save first when you changed something.</p>
     {% if row.running_since %}
       <p class="mb-2"><span class="status-dot warn me-1" aria-hidden="true"></span>A sync is running since {{ row.running_since.strftime('%H:%M') }} UTC. Reload to see the result.</p>
     {% endif %}

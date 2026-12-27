@@ -27,6 +27,9 @@ class Field:
     # Only show this field while another field has a certain value: ("auth", "login").
     # Purely for the page: a hidden field is still saved and still validated.
     show_if: tuple = ()
+    # The saved secrets are sent here (an address, host or port). Changing it needs the
+    # secrets again.
+    destination: bool = False
 
     def __post_init__(self):
         if self.kind == "password":

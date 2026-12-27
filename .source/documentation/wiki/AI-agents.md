@@ -35,7 +35,7 @@ In your AI tool, add PrivateGlue as a remote MCP server with:
 - the address `https://<your PrivateGlue>/mcp`
 - the header `Authorization: Bearer <your token>`
 
-A token acts as you. You can have 10. It stops working when it reaches its end date, when you revoke it, and when your password, your role or your two-factor sign-in changes.
+A token acts as you. You can have 10. It stops working when it reaches its end date, when you revoke it, and when your password, your role or your two-factor sign-in changes. When two-factor sign-in is required for you and you have not set it up, the token is paused until you do.
 
 ## Share a credential with agents
 

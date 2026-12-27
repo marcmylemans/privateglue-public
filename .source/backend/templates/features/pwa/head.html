@@ -1,0 +1,7 @@
+{# What a browser needs to install PrivateGlue as an app. use-credentials: behind a sign-in
+   proxy (Authelia, Cloudflare Access) the manifest is otherwise asked for without cookies. #}
+<link rel="manifest" href="{{ url_for('pwa.manifest') }}" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/pwa/apple-touch-icon.png') }}">
+<meta name="apple-mobile-web-app-title" content="{{ APP_NAME }}">
+<meta name="theme-color" content="#f6f7fb">
+<meta name="pg-service-worker" content="{{ url_for('pwa.service_worker') }}">

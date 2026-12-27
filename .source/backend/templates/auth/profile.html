@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="narrow-page">
-{{ ui.page_header('Profile', 'Manage your account and password.', icon='person-circle') }}
+{{ ui.page_header('Profile', icon='person-circle') }}
 
 <section class="panel" aria-labelledby="accountTitle">
   <div class="panel-body d-flex align-items-center gap-3">
@@ -17,6 +17,7 @@
   </div>
 </section>
 
+{% if not (feat.sso and feat.sso.status(user).no_password) %}
 <section class="panel" aria-labelledby="pwTitle">
   <div class="panel-header"><h2 class="panel-title" id="pwTitle"><i class="bi bi-key" aria-hidden="true"></i> Change password</h2></div>
   <form method="POST" action="{{ url_for('auth.change_password') }}">
@@ -45,6 +46,7 @@
     <div class="form-actions"><button type="submit" class="btn btn-primary">Update password</button></div>
   </form>
 </section>
+{% endif %}
 {% for tpl in feature_templates('profile_panels') %}{% include tpl %}{% endfor %}
 
 <section class="panel panel-danger" aria-labelledby="deleteAccountTitle">

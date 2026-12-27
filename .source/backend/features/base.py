@@ -32,7 +32,13 @@ class Feature:
         password in plain text when ``password_changed`` on an edit, otherwise None."""
 
     def credential_viewed(self, credential):
-        """Someone opened the credential page (the password is on that page)."""
+        """Someone opened the credential page. No secret is on that page."""
+
+    def credential_secret(self, credential, kind, item_id):
+        """Someone clicked show or copy on a secret this feature keeps. Return its value in
+        plain text, or None when the kind is not yours, the item does not belong to this
+        credential or it cannot be read. The route writes the activity log."""
+        return None
 
     def credential_deleted(self, credential):
         """About to be deleted, same transaction: remove what belongs to it."""

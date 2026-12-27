@@ -6,7 +6,7 @@
 
 {% block content %}
 <div class="narrow-page">
-{{ ui.page_header('Set up two-factor sign-in', 'After your password, you also type a code from an app on your phone.', icon='shield-lock') }}
+{{ ui.page_header('Set up two-factor sign-in', icon='shield-lock') }}
 
 {% if required %}
 <div class="alert alert-warning d-flex gap-2" role="note">
@@ -20,8 +20,7 @@
   <div class="panel-body">
     <ol class="steps">
       <li>
-        <div class="step-title">Scan this with your authenticator app</div>
-        <p class="small text-body-secondary mb-3">Any authenticator app works, for example the one in your password manager. No phone number or cloud service involved.</p>
+        <div class="step-title mb-3">Scan this with your authenticator app {{ ui.hint('Any authenticator app works.') }}</div>
         <div class="tf-setup-grid">
           {% if qr %}<div class="tf-qr">{{ qr }}</div>{% endif %}
           <div class="tf-key">
@@ -30,8 +29,7 @@
               <textarea class="form-control mono tf-secret" id="tfSecret" rows="2" readonly autocomplete="off" spellcheck="false">{{ secret_grouped }}</textarea>
               <button type="button" class="btn btn-outline-secondary" data-copy="#tfSecret" data-copy-message="Key copied" aria-label="Copy key" title="Copy key"><i class="bi bi-copy" aria-hidden="true"></i></button>
             </div>
-            <div class="form-text">Time based, 6 digits, every 30 seconds.</div>
-          </div>
+                      </div>
         </div>
       </li>
       <li>

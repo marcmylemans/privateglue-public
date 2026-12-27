@@ -56,7 +56,8 @@ def check_and_upgrade_database(db_path=None):
              "os_version": "TEXT",
              "serial_number": "TEXT",
              "license_key": "TEXT",
-             "location": "TEXT"
+             "location": "TEXT",
+             "revision": "INTEGER NOT NULL DEFAULT 0"
          }
 
          for col, col_def in new_columns.items():
@@ -65,6 +66,12 @@ def check_and_upgrade_database(db_path=None):
                  cursor.execute(f"ALTER TABLE device ADD COLUMN {col} {col_def};")
                  conn.commit()
                  print(f"Added '{col}' column successfully.")
+
+         cursor.execute("PRAGMA table_info(credential);")
+         cred_columns = [row[1] for row in cursor.fetchall()]
+         if cred_columns and "revision" not in cred_columns:
+             cursor.execute("ALTER TABLE credential ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;")
+             conn.commit()
 
          # Verify all new columns exist now
          cursor.execute("PRAGMA table_info(device);")
@@ -76,6 +83,30 @@ def check_and_upgrade_database(db_path=None):
          conn.close()
      else:
          print("Non-SQLite database detected. No auto-upgrade performed.")
+
+
+def upgrade_device_credential_links(db_path=None):
+    """Older versions could store the same device and credential link twice. Keep one of each
+    and add the indexes that stop it from happening again. Returns the number removed."""
+    db_path = db_path or paths.DB_PATH
+    if not db.engine.url.drivername.startswith("sqlite") or not os.path.exists(db_path):
+        return 0
+    conn = sqlite3.connect(db_path)
+    try:
+        table = "device_credential_link"
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            return 0
+        removed = conn.execute(
+            f"DELETE FROM {table} WHERE rowid NOT IN "
+            f"(SELECT MIN(rowid) FROM {table} GROUP BY device_id, credential_id)").rowcount
+        conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS ux_{table} ON {table} (device_id, credential_id)")
+        conn.execute(f"CREATE INDEX IF NOT EXISTS ix_{table}_credential ON {table} (credential_id)")
+        conn.commit()
+    finally:
+        conn.close()
+    if removed:
+        print(f"Removed {removed} double device and credential links.")
+    return removed
 
 
 def upgrade_feature_columns(db_path=None):

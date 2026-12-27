@@ -3,7 +3,7 @@
 {% block title %}System &amp; backups · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{{ ui.page_header('System & backups', 'Instance information and backup archives.', icon='hdd-stack') }}
+{{ ui.page_header('System & backups', icon='hdd-stack') }}
 
 <div class="row g-3 mb-3">
   {% for label, value in counts.items() %}
@@ -51,10 +51,10 @@
       <ul class="item-list">
         {% for b in backups %}
         <li>
-          <span class="item-icon"><i class="bi bi-file-earmark-zip" aria-hidden="true"></i></span>
+          <span class="item-icon"><i class="bi bi-{{ 'file-earmark-lock' if b.protected else 'file-earmark-zip' }}" aria-hidden="true"></i></span>
           <div class="item-main">
-            <span class="item-title mono">{{ b.name }}</span>
-            <span class="item-meta">{{ b.mtime | timeago }} · {{ (b.size / 1024) | round(1) }} KB</span>
+            <span class="item-title mono" style="white-space: normal; overflow-wrap: anywhere">{{ b.name }}</span>
+            <span class="item-meta">{{ b.mtime | timeago }} · {{ (b.size / 1024) | round(1) }} KB{% if b.protected %} · password{% endif %}</span>
           </div>
           <a href="{{ url_for('admin.download_backup', filename=b.name) }}" class="btn btn-outline-secondary btn-sm" aria-label="Download {{ b.name }}"><i class="bi bi-download" aria-hidden="true"></i><span class="d-none d-sm-inline">Download</span></a>
           <a href="{{ url_for('admin.restore_backup', filename=b.name) }}" class="btn btn-outline-secondary btn-sm" aria-label="Restore {{ b.name }}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="d-none d-sm-inline">Restore</span></a>
@@ -67,14 +67,75 @@
       <form method="POST" action="{{ url_for('admin.upload_restore') }}" enctype="multipart/form-data" class="panel-body border-top">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="backup_file" class="form-label">Restore from a backup file</label>
+        {{ ui.hint('Up to ' ~ restore_max_mb ~ ' MB. You confirm before anything changes.', id='restoreHelp') }}
         <div class="input-group">
-          <input type="file" id="backup_file" name="backup_file" class="form-control" accept=".zip" required aria-describedby="restoreHelp">
+          <input type="file" id="backup_file" name="backup_file" class="form-control" accept=".zip,.pgbackup" required aria-describedby="restoreHelp">
           <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-upload" aria-hidden="true"></i> Upload</button>
         </div>
-        <div id="restoreHelp" class="form-text">A zip from Create backup, from this or another install (up to {{ restore_max_mb }} MB). You see what it holds and confirm before anything changes.</div>
+        
       </form>
-      <div class="panel-footer small text-body-secondary"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> Backups include the encryption key. Keep them as safe as the credentials themselves.</div>
+      <div class="panel-footer small text-body-secondary"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+        {% if backup_settings.has_password %}New backups have a password. Without it they cannot be opened by anyone, you included.
+        {% else %}Backups include the encryption key and have no password: whoever has the file can read every credential. <a href="#backup-settings">Set a password</a>{% endif %}
+      </div>
     </section>
   </div>
+
+  <div class="col-12">
+    <section class="panel" aria-labelledby="scheduleTitle" id="backup-settings">
+      <div class="panel-header">
+        <h2 class="panel-title" id="scheduleTitle"><i class="bi bi-calendar-check" aria-hidden="true"></i> Backup settings</h2>
+        <span class="small text-body-secondary">
+          {% if backup_settings.done_at %}Last scheduled backup {{ backup_settings.done_at.strftime('%Y-%m-%d %H:%M') }}{% elif backup_settings.enabled %}The first one is made within a few minutes{% else %}No scheduled backups{% endif %}
+        </span>
+      </div>
+      <form method="POST" action="{{ url_for('admin.save_backup_settings') }}" class="panel-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if backup_settings.enabled and backup_settings.problem %}
+        <div class="alert alert-danger" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div><strong>The last scheduled backup failed.</strong> {{ backup_settings.problem }} PrivateGlue tries again every hour.</div></div>
+        {% endif %}
+        {% if scheduler_off %}
+        <div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>Scheduled work is turned off on this server (<span class="mono">INTEGRATIONS_SCHEDULER</span>), so no scheduled backups are made.</div></div>
+        {% endif %}
+        <div class="row g-3">
+          <div class="col-lg-6">
+            <div class="form-check form-switch mb-3">
+              <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="1" id="backupEnabled"{% if backup_settings.enabled %} checked{% endif %}>
+              <label class="form-check-label" for="backupEnabled">Make a backup every day</label>
+            </div>
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label" for="backupHour">At (server time)</label>
+                <select class="form-select" name="hour" id="backupHour">{% for h in range(24) %}<option value="{{ h }}"{% if h == backup_settings.hour %} selected{% endif %}>{{ '%02d:00' % h }}</option>{% endfor %}</select>
+              </div>
+              <div class="col-6">
+                <label class="form-label" for="backupKeep">Keep the newest</label>
+                <input class="form-control" type="number" name="keep" id="backupKeep" min="1" max="{{ feat.backups.max_keep }}" value="{{ backup_settings.keep }}" required>
+              </div>
+            </div>
+            <div class="form-text">Old backups are removed. Copy them elsewhere too.
+              {{ ui.hint('Only scheduled ones are removed, never backups you make yourself.') }}</div>
+          </div>
+          <div class="col-lg-6">
+            <label class="form-label" for="backupPassword">{{ 'New backup password' if backup_settings.has_password else 'Backup password (optional)' }}</label>
+            <input class="form-control" type="password" name="backup_password" id="backupPassword" minlength="{{ feat.backups.min_password }}" autocomplete="new-password" aria-describedby="backupPasswordHelp">
+            <label class="form-label mt-2" for="backupPassword2">The same again</label>
+            <input class="form-control" type="password" name="backup_password_again" id="backupPassword2" autocomplete="new-password">
+            <div class="form-text" id="backupPasswordHelp">Lost passwords cannot be recovered.
+              {{ ui.hint('A password is set. Leave empty to keep it. Older backups keep their own.' if backup_settings.has_password else 'Protects every new backup. Store it outside PrivateGlue.') }}</div>
+            {% if backup_settings.has_password %}
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" name="remove_password" value="1" id="backupNoPassword">
+              <label class="form-check-label" for="backupNoPassword">Remove the password from new backups</label>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary mt-3">Save backup settings</button>
+      </form>
+    </section>
+  </div>
+
+  {% for tpl in feature_templates('about_backups') %}{% include tpl %}{% endfor %}
 </div>
 {% endblock %}

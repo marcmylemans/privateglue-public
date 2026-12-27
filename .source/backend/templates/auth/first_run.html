@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
 {% set bare_layout = true %}
 {% block title %}Set up {{ APP_NAME }}{% endblock %}
 
@@ -22,18 +23,25 @@
     <div class="alert alert-info mb-2"><i class="bi bi-archive" aria-hidden="true"></i>
       <div>A backup archive was found in the backups folder: <span class="mono">{{ newest }}</span>.</div>
     </div>
+    {% if newest.endswith('.pgbackup') %}
+    <label for="found_password" class="form-label">Password of the backup</label>
+    <input type="password" name="backup_password" id="found_password" class="form-control mb-2" required autocomplete="off">
+    {% endif %}
     <button type="submit" name="action" value="restore" class="btn btn-outline-primary w-100"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Restore detected backup</button>
   </form>
   {% endif %}
 
   <form method="POST" action="{{ url_for('auth.first_run') }}" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="backup_file" class="form-label">Upload a backup (.zip)</label>
+    <label for="backup_file" class="form-label">Upload a backup (.zip or .pgbackup)</label>
+    {{ ui.hint('Use a file made with Create backup. Up to ' ~ max_mb ~ ' MB.', id='backupHelp') }}
     <div class="input-group">
-      <input type="file" id="backup_file" name="backup_file" class="form-control" accept=".zip" required aria-describedby="backupHelp">
+      <input type="file" id="backup_file" name="backup_file" class="form-control" accept=".zip,.pgbackup" required aria-describedby="backupHelp">
       <button type="submit" name="action" value="upload_restore" class="btn btn-outline-secondary"><i class="bi bi-upload" aria-hidden="true"></i> Restore</button>
     </div>
-    <div id="backupHelp" class="form-text">Made with <em>Create backup</em> under System &amp; backups of another install, self-hosted or hosted. Up to {{ max_mb }} MB.</div>
+    
+    <label for="upload_password" class="form-label mt-3">Password of the backup, if it has one</label>
+    <input type="password" name="backup_password" id="upload_password" class="form-control" autocomplete="off">
   </form>
 </div>
 {% endblock %}

@@ -25,6 +25,24 @@ When it finishes it prints the address, for example `http://192.168.1.50:5000`. 
 
 As with any script you run as root on a host, it is fair to read it first. It is short: [ct/privateglue.sh](https://github.com/marcmylemans/privateglue-public/blob/main/ct/privateglue.sh) creates the container and [install/privateglue-install.sh](https://github.com/marcmylemans/privateglue-public/blob/main/install/privateglue-install.sh) runs inside it.
 
+If you will open PrivateGlue through a reverse proxy, do the next step too.
+
+## Behind a reverse proxy
+
+The script sets PrivateGlue up for direct use, at `http://<address>:5000`. If you put a reverse proxy with HTTPS in front of it (Caddy, Nginx Proxy Manager, Traefik, nginx), tell PrivateGlue about it. Until you do, it takes itself to be on plain HTTP and sees every visitor as the proxy, so all visitors share one sign-in limit.
+
+1. Set up the proxy, pointing at `http://<address of the container>:5000`, and check that the `https://` address opens PrivateGlue. The [Reverse proxy and HTTPS](Reverse-proxy-and-HTTPS) page shows what the proxy needs.
+2. Open the console of the container and run:
+
+   ```bash
+   sed -i -e 's/^TRUSTED_PROXIES=.*/TRUSTED_PROXIES=1/' -e 's/^FORCE_HTTPS=.*/FORCE_HTTPS=true/' /etc/privateglue/privateglue.env
+   systemctl restart privateglue
+   ```
+
+3. From now on, use the `https://` address. Signing in over `http://<address>:5000` no longer works.
+
+To go back, set `TRUSTED_PROXIES=0` and `FORCE_HTTPS=false` in the same file and restart. The `update` command keeps this file, so you do this once.
+
 ## What it sets up
 
 | Location in the container | Contents |

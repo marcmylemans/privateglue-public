@@ -13,6 +13,11 @@
 </div>
 <a href="{{ url_for('admin.about_page') }}#backups" class="btn btn-outline-secondary">Back to backups</a>
 {% else %}
+{% if needs_password %}
+<div class="alert alert-info" role="status"><i class="bi bi-file-earmark-lock" aria-hidden="true"></i>
+  <div>{{ needs_password }} What it holds can only be checked with that password. The check still happens before anything changes.</div>
+</div>
+{% else %}
 <section class="panel mb-3" aria-labelledby="holdsTitle">
   <div class="panel-header"><h2 class="panel-title" id="holdsTitle"><i class="bi bi-archive" aria-hidden="true"></i> What this backup holds</h2></div>
   <div class="panel-body">
@@ -29,6 +34,7 @@
     <p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-check-circle" aria-hidden="true"></i> Checked: the database opens and the encryption key in the backup reads its stored passwords.</p>
   </div>
 </section>
+{% endif %}
 
 <div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
   <div>
@@ -41,6 +47,12 @@
 <form method="POST" class="panel">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="form-section">
+    {% if needs_password %}
+    <div class="mb-3">
+      <label for="backup_password" class="form-label">Password of the backup</label>
+      <input type="password" name="backup_password" id="backup_password" class="form-control" required autocomplete="off">
+    </div>
+    {% endif %}
     <div class="mb-3">
       <label for="password" class="form-label">Your password</label>
       <input type="password" name="password" id="password" class="form-control" required autocomplete="current-password" autofocus>

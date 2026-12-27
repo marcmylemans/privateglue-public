@@ -1,0 +1,13 @@
+{% import "_macros.html" as ui %}
+{% if feat.extension.on() %}
+<section class="panel" aria-labelledby="extensionPanelTitle">
+  <div class="panel-header">
+    <h2 class="panel-title" id="extensionPanelTitle"><i class="bi bi-puzzle" aria-hidden="true"></i> Browser extension
+      {{ ui.hint('Fills a saved login in Chrome or Edge. Unzip it, then use "Load unpacked" on the extensions page.') }}</h2>
+  </div>
+  <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <a class="small" href="https://privateglue.app/docs/browser-extension/" target="_blank" rel="noopener">How to install</a>
+    <a class="btn btn-primary" href="{{ url_for('extension.download') }}"><i class="bi bi-download" aria-hidden="true"></i> Download</a>
+  </div>
+</section>
+{% endif %}

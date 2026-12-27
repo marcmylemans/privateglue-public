@@ -13,7 +13,8 @@ from backend.models.credentials import Credential
 from backend.utils.setup_users import initialize_default_users
 from backend.utils import hosted_defaults
 from backend.utils.restore import record_pending_audit
-from backend.utils.db_upgrade import check_and_upgrade_database, upgrade_feature_columns
+from backend.utils.db_upgrade import (check_and_upgrade_database, upgrade_device_credential_links,
+                                      upgrade_feature_columns)
 from backend.app_security import init_security
 from backend.utils import paths
 from backend import app_setup, features
@@ -90,8 +91,10 @@ with open(os.path.join(paths.DATA_DIR, ".init.lock"), "w") as _init_lock:
             features.discover()  # imports the features, so their tables are known
             check_and_upgrade_database()
             upgrade_feature_columns()
+            upgrade_device_credential_links()
             db.create_all()
             initialize_default_users()
+            features.get("backups").ensure_settings()  # on for a new install, before anyone signs up
             hosted_defaults.apply()  # hosted instances only: does nothing without its settings
             # Every note has a fixed id in its meta file, and attachments and the activity
             # log point at notes by that id (older installs used the file name). Inside the

@@ -107,15 +107,16 @@ class ExtraFields(Feature):
 
     # --- for the templates ---------------------------------------------------------------
     def for_credential(self, credential):
-        """Fields of a credential for its page: dicts with the value decrypted (None when it
-        cannot be read)."""
+        """Fields of a credential for its page. A hidden value is left out (the page fetches
+        it when someone clicks, see credential_secret); a plain text value is included."""
         if not credential or not credential.id:
             return []
         out = []
         for field in fields_of(credential.id):
             value = field.get_value()
             out.append({
-                "id": field.id, "label": field.label, "kind": field.kind, "value": value,
+                "id": field.id, "label": field.label, "kind": field.kind,
+                "value": value if field.kind == "text" else None, "unreadable": value is None,
                 "lines": (value.rstrip("\n").count("\n") + 1) if value else 0,
             })
         return out
@@ -132,6 +133,12 @@ class ExtraFields(Feature):
         return rows
 
     # --- hooks ---------------------------------------------------------------------------
+    def credential_secret(self, credential, kind, item_id):
+        if kind != "field":
+            return None
+        field = CredentialField.query.filter_by(id=item_id, credential_id=credential.id).first()
+        return field.get_value() if field else None
+
     def credential_validate(self, form, credential):
         rows = _rows(form)
         problems = []

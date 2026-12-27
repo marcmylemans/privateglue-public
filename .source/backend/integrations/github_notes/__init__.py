@@ -313,7 +313,7 @@ class GitHubNotes(Integration):
                 "of a note you moved or renamed."),
         Field("include_meta", "Include tags and device links", kind="checkbox", default=True,
               help="Also sync the small <note>.md.meta.json file PrivateGlue keeps next to each note."),
-        Field("api_url", "API address", kind="url", default=DEFAULT_API,
+        Field("api_url", "API address", destination=True, kind="url", default=DEFAULT_API,
               placeholder=DEFAULT_API,
               help="Change only for GitHub Enterprise Server: https://<your-server>/api/v3"),
         Field("verify_tls", "Verify the TLS certificate", kind="checkbox", default=True),

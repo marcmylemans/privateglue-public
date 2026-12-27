@@ -4,8 +4,7 @@
 
 {% block content %}
 <div class="bare-card">
-  <h1>Sign in</h1>
-  <p class="text-body-secondary mb-4">Sign in with your username and password.</p>
+  <h1 class="mb-4">Sign in</h1>
 
   {% if DEMO_MODE %}
   <div class="alert alert-info small py-2" role="note"><i class="bi bi-info-circle" aria-hidden="true"></i><div>Demo credentials are filled in for you.</div></div>
@@ -32,6 +31,7 @@
     </div>
     <button type="submit" class="btn btn-primary w-100 py-2">Sign in</button>
   </form>
+  {% for tpl in feature_templates('login_below') %}{% include tpl %}{% endfor %}
 
   <p class="text-center small text-body-secondary mt-4 mb-0">
     No account yet? Ask an administrator to create one for you.

@@ -93,4 +93,6 @@ A note can hold files, in the **Attachments** panel next to the note. It works t
 
 ## Images
 
-A note can show an image that is hosted elsewhere, as long as its address starts with `https://`. Images cannot be shown from inside PrivateGlue: an attached image downloads, it does not appear in the note.
+An image that is hosted elsewhere shows as a link to it. Loading it straight away would tell the other site who opens the note, and when. To show such images in the note anyway (from addresses that start with `https://`), set `NOTE_IMAGES=remote`, see [Configuration](Configuration).
+
+Images cannot be shown from inside PrivateGlue: an attached image downloads, it does not appear in the note.

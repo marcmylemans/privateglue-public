@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% set bare_layout = true %}
+{% block title %}To {{ name }} · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<meta http-equiv="refresh" content="0; url={{ target }}">
+<div class="bare-card">
+  <h1>One moment</h1>
+  <p class="text-body-secondary">Taking you to {{ name }}.</p>
+  <a class="btn btn-primary w-100 py-2" href="{{ target }}">Continue to {{ name }}</a>
+</div>
+{% endblock %}

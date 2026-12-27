@@ -226,6 +226,8 @@ tr[data-href]:focus-visible { outline: 2px solid var(--pg-brand); outline-offset
   background: var(--pg-surface); border: 1px solid var(--pg-border); border-radius: var(--pg-radius); box-shadow: var(--pg-shadow);
 }
 .panel { margin-bottom: 1.25rem; }
+/* Side by side cards of equal height: leave room for the margin, or it shows as a strip inside the card. */
+.panel.h-100 { height: calc(100% - 1.25rem) !important; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .9rem 1.25rem; border-bottom: 1px solid var(--pg-border); }
 .panel-title { font-size: .95rem; font-weight: 600; margin: 0; display: flex; align-items: center; gap: .5rem; }
 .panel-title i { color: var(--bs-secondary-color); }
@@ -357,6 +359,9 @@ mark { background: rgba(245, 158, 11, .3); color: inherit; padding: 0 .1em; bord
 .form-label { font-weight: 500; margin-bottom: .35rem; }
 .form-label .optional { font-weight: 400; color: var(--bs-tertiary-color); font-size: .85em; margin-left: .25rem; }
 .form-text { color: var(--bs-secondary-color); }
+/* The ⓘ hint (the hint macro in _macros.html). The padding makes it easy to tap. */
+.pg-hint { display: inline-block; padding: .25rem .35rem; margin: -.25rem 0; line-height: 1; color: var(--bs-secondary-color); cursor: help; font-size: .9rem; font-weight: 400; vertical-align: middle; border-radius: 50rem; }
+.pg-hint:hover, .pg-hint:focus-visible { color: var(--bs-primary); }
 .form-section { padding: 1.25rem; border-bottom: 1px solid var(--pg-border); }
 .form-section:last-of-type { border-bottom: 0; }
 .form-section-title { font-size: .95rem; font-weight: 600; margin: 0 0 .2rem; display: flex; align-items: center; gap: .5rem; }
@@ -484,6 +489,10 @@ textarea.editor-textarea { flex: 1; border: 0; border-radius: 0; font-family: va
 .integration-row { display: flex; align-items: center; gap: .9rem; padding: .9rem 1.25rem; border-bottom: 1px solid var(--pg-border); }
 .integration-row:last-child { border-bottom: 0; }
 .integration-row .item-main { flex: 1; min-width: 0; }
+.integration-row:has(.proxmox-fetch) { flex-wrap: wrap; }
+.proxmox-fetch { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; width: 100%; }
+.proxmox-fetch .form-select { width: auto; max-width: 16rem; }
+.proxmox-fetch .form-check { margin: 0; }
 .error-page { text-align: center; padding: 4rem 1rem; }
 .error-code { font-size: 4.5rem; font-weight: 750; line-height: 1; letter-spacing: -.03em; color: var(--pg-brand); }
 .dup { color: var(--bs-danger-text-emphasis); font-weight: 600; }

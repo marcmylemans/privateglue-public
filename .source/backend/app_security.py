@@ -1,5 +1,6 @@
 """Security wiring shared by the real app and the tests: session validation, the forced
 password change, the content security policy and the other response headers."""
+import os
 import secrets
 
 from flask import g, redirect, request, url_for
@@ -8,7 +9,8 @@ from flask_login import current_user
 from backend.extensions import db
 
 # Endpoints a user may still reach while a password change is required.
-FORCE_RESET_ALLOWED = {"auth.force_change_password", "auth.logout", "static", "healthz"}
+FORCE_RESET_ALLOWED = {"auth.force_change_password", "auth.logout", "static", "healthz",
+                       "pwa.manifest", "pwa.service_worker"}
 
 
 def load_user(user_id):
@@ -43,6 +45,12 @@ def make_csp_nonce():
     g.csp_nonce = secrets.token_urlsafe(16)
 
 
+def remote_note_images():
+    """Whether notes may show images from other sites. Off unless NOTE_IMAGES=remote: such an
+    image tells its host who opened the note, and when."""
+    return os.environ.get("NOTE_IMAGES", "").strip().lower() == "remote"
+
+
 def content_security_policy(nonce, form_action=()):
     """form_action: extra https origins a form on this page may lead to (a form POST that
     answers with a redirect to another site counts too). Only for the page that needs it."""
@@ -50,7 +58,7 @@ def content_security_policy(nonce, form_action=()):
         "default-src 'self'",
         f"script-src 'self' 'nonce-{nonce}'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: https:",
+        "img-src 'self' data:" + (" https:" if remote_note_images() else ""),
         "font-src 'self' data:",
         "connect-src 'self'",
         "object-src 'none'",

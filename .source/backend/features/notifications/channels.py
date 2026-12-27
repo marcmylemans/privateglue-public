@@ -49,7 +49,6 @@ SECURITY_CHOICES = [("starttls", "STARTTLS (usually port 587)"),
 CHANNELS = {
     "email": {
         "label": "Email", "icon": "envelope", "default_mode": "digest",
-        "intro": "Sends mail through your own mail server or provider (SMTP).",
         "fields": [
             Field("host", "SMTP server", required=True, placeholder="smtp.example.com"),
             Field("port", "Port", kind="number", default="587", required=True),
@@ -64,7 +63,6 @@ CHANNELS = {
     },
     "ntfy": {
         "label": "ntfy", "icon": "bell", "default_mode": "digest",
-        "intro": "Push messages to the ntfy app, through ntfy.sh or your own ntfy server.",
         "fields": [
             Field("server", "Server", kind="url", default="https://ntfy.sh", required=True),
             Field("topic", "Topic", required=True, placeholder="privateglue-k3x9w2",
@@ -74,11 +72,10 @@ CHANNELS = {
     },
     "webhook": {
         "label": "Webhook", "icon": "broadcast", "default_mode": "item",
-        "intro": "Posts a small JSON message to an address, for Home Assistant, n8n, Node-RED or a ticketing system.",
         "fields": [
             Field("url", "Address", kind="url", required=True, placeholder="https://hooks.example.com/privateglue"),
             Field("secret", "Signing secret", secret=True, placeholder="Optional",
-                  help=f"With a secret every message carries an HMAC-SHA256 signature of its body in the {SIGNATURE_HEADER} header."),
+                  help="Optional. Proves a message came from PrivateGlue."),
         ],
     },
 }
@@ -91,6 +88,30 @@ _TOPIC = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 def split_recipients(text):
     return [r for r in re.split(r"[,;\s]+", text or "") if r]
+
+
+# Where a channel's saved secret is sent, and the field that holds that secret. Changing one
+# of these needs the secret again, so it never goes to a new server by itself. The webhook
+# is not here: its secret only signs the message and is never sent.
+DESTINATIONS = {"email": ("password", ("host",)), "ntfy": ("token", ("server",))}
+
+
+def _moved(kind, saved_settings, settings):
+    def same(value):
+        return str(value or "").strip().rstrip("/").lower()
+    if kind == "email" and settings.get("security") == "none" and saved_settings.get("security") != "none":
+        return True  # the password would now cross the network unencrypted
+    return any(same(saved_settings.get(name)) != same(settings.get(name))
+               for name in DESTINATIONS[kind][1])
+
+
+def needs_secret_again(kind, form, saved_settings, saved_secrets, settings):
+    """Would the saved secret go to another server without anyone typing it?"""
+    if kind not in DESTINATIONS or not saved_settings:
+        return False
+    name = DESTINATIONS[kind][0]
+    return (name in saved_secrets and form.get(f"clear_{name}") != "on"
+            and not (form.get(name) or "").strip() and _moved(kind, saved_settings, settings))
 
 
 def read_form(kind, form, saved_settings, saved_secrets):
@@ -108,6 +129,11 @@ def read_form(kind, form, saved_settings, saved_secrets):
             continue
         settings[f.name] = raw[:500]
     problems += _check(kind, settings)
+    if needs_secret_again(kind, form, saved_settings, saved_secrets, settings):
+        name = DESTINATIONS[kind][0]
+        label = next(f.label for f in spec["fields"] if f.name == name).lower()
+        problems.append(f"The server changed, so enter the {label} again, "
+                        "or tick \"Remove the saved value\".")
     return settings, secrets, problems
 
 

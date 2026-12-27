@@ -11,11 +11,13 @@ from backend.utils.reboot import restart_app
 from backend.utils.security import is_safe_redirect_target
 from sqlalchemy.exc import IntegrityError
 import os, sys, threading, time
+from backend.utils import backup as backup_util
 from backend.utils import paths
 from backend.utils import audit
 from backend.utils import setup_link
 from backend import features
 from backend.features.two_factor import service as two_factor
+from backend.features.sso import service as sso
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -25,6 +27,7 @@ def finish_sign_in(user, remember, next_url):
     two-factor code for users who have that on."""
     session.permanent = remember  # True = persistent; False = expires on browser close or app stop
     login_user(user, remember=remember)
+    session.pop(sso.SECOND_FACTOR_KEY, None)
     audit.record("auth.signed_in", "user", user.id, user.username)
     if user.force_password_reset:
         flash("You must change your password before continuing.", "warning")
@@ -48,9 +51,7 @@ def login():
     if User.query.count() == 0:
         # Nobody can log in yet, so drop the "Please log in" flash from the login redirect.
         session.pop("_flashes", None)
-        backups = [f for f in os.listdir(paths.BACKUP_DIR) if f.endswith('.zip')]
-        show_restore_option = len(backups) > 0
-        return render_template('auth/first_run.html', zip_found=show_restore_option, backups=backups)
+        return _first_run_page()
 
     form = LoginForm()
 
@@ -59,7 +60,7 @@ def login():
 
     if form.validate_on_submit():
         user = User.query.filter_by(username=form.username.data).first()
-        if user and user.check_password(form.password.data):
+        if user.check_password(form.password.data) if user else User.check_no_password(form.password.data):
             remember = form.remember.data
             next_url = request.args.get("next", "")
             # With two-factor sign-in on, the password alone signs nobody in: ask for the code.
@@ -120,8 +121,8 @@ def register():
 @login_required
 def logout():
     audit.record("auth.signed_out", "user", current_user.id, current_user.username)
-    logout_user()
     session.clear()
+    logout_user()  # after clear(): it leaves a note to drop the "keep me signed in" cookie
     return redirect(url_for("auth.login"))
 
 
@@ -143,10 +144,21 @@ def _restore_done():
     return render_template("auth/restore_done.html", restarting=restart_app())
 
 
-def _newest_backup(folder):
-    zips = [f for f in os.listdir(folder) if f.endswith(".zip")]
-    zips.sort(key=lambda f: os.path.getmtime(os.path.join(folder, f)), reverse=True)
-    return zips[0] if zips else None
+def _newest_backup():
+    """The newest backup the setup screen can offer. Empty ones are passed over: versions
+    from 2026-12 made one before the first account existed, and it would hide a backup
+    someone copied in."""
+    for found in backup_util.list_backups():
+        if not restore_util.holds_no_accounts(os.path.join(paths.BACKUP_DIR, found["name"])):
+            return found["name"]
+    return None
+
+
+def _first_run_page():
+    """The set-up screen: the first page of a new install, also at the sign-in address."""
+    newest = _newest_backup()
+    return render_template("auth/first_run.html", zip_found=bool(newest), newest=newest,
+                           max_mb=restore_util.max_upload_bytes() // (1024 * 1024))
 
 
 @auth_bp.route("/first-run", methods=["GET", "POST"])
@@ -154,7 +166,7 @@ def _newest_backup(folder):
 def first_run():
     user_exists = User.query.first() is not None
     backup_folder = paths.BACKUP_DIR
-    newest = _newest_backup(backup_folder)
+    newest = _newest_backup()
     zip_found = bool(newest)
 
     if user_exists:
@@ -177,7 +189,8 @@ def first_run():
         if action == "restore" and zip_found:
             try:
                 restore_util.restore(os.path.join(backup_folder, newest), username="first-run set-up",
-                                     safety_backup=False)
+                                     safety_backup=False,
+                                     password=request.form.get("backup_password") or None)
                 return _restore_done()
             except restore_util.RestoreError as e:
                 flash(f"Restore failed: {e}", "danger")
@@ -188,7 +201,8 @@ def first_run():
                 # Never trusts the uploaded name: save_upload() picks the file name itself.
                 name = restore_util.save_upload()
                 restore_util.restore(os.path.join(backup_folder, name), username="first-run set-up",
-                                     safety_backup=False)
+                                     safety_backup=False,
+                                     password=request.form.get("backup_password") or None)
                 return _restore_done()
             except restore_util.RestoreError as e:
                 flash(f"Restore failed: {e}", "danger")
@@ -197,8 +211,7 @@ def first_run():
         elif action == "skip":
             return redirect(url_for("auth.register"))
 
-    return render_template("auth/first_run.html", zip_found=zip_found, newest=newest,
-                           max_mb=restore_util.max_upload_bytes() // (1024 * 1024))
+    return _first_run_page()
 
 @auth_bp.route("/profile", methods=["GET", "POST"])
 @login_required
@@ -241,13 +254,14 @@ def change_password():
 def delete_account():
     # With no accounts left, the first-run wizard would open again and the next visitor
     # could make themselves admin. So the last admin cannot remove themselves.
-    if current_user.role == "admin" and User.query.filter_by(role="admin").count() <= 1:
+    if current_user.role == "admin" and (User.query.filter_by(role="admin").count() <= 1
+                                        or sso.is_last_local_admin(current_user)):
         flash("You are the only administrator. Make someone else an admin before deleting your account.", "danger")
         return redirect(url_for("auth.profile"))
     user = current_user._get_current_object()
     audit.record("user.deleted", "user", user.id, user.username, detail="Deleted their own account.")
-    logout_user()
     session.clear()
+    logout_user()  # after clear(): it leaves a note to drop the "keep me signed in" cookie
     features.emit("user_deleted", user)
     db.session.delete(user)
     db.session.commit()

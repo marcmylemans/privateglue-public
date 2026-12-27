@@ -1,0 +1,14 @@
+{% set sso_name = feat.sso.button() %}
+{% if sso_name %}
+<div class="text-center small text-body-secondary my-3">or</div>
+<a class="btn btn-outline-secondary w-100 py-2" id="ssoStart" href="{{ url_for('sso.start', next=request.args.get('next')) }}"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Sign in with {{ sso_name }}</a>
+<script nonce="{{ csp_nonce }}">
+  // "Keep me signed in" sits in the password form; take it along to the provider.
+  document.getElementById("ssoStart").addEventListener("click", function () {
+    var box = document.getElementById("remember"), url = new URL(this.href);
+    if (box && box.checked) { url.searchParams.set("remember", "1"); }
+    else { url.searchParams.delete("remember"); }
+    this.href = url.toString();
+  });
+</script>
+{% endif %}

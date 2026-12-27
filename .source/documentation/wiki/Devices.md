@@ -25,21 +25,26 @@ Locations you have used before are suggested as you type, so the same room or ra
 
 The known columns are `hostname`, `ip_address`, `mac_address`, `device_type`, `operating_system`, `os_version`, `serial_number`, `license_key` and `location`. Only `hostname` is required. The file can be UTF-8, UTF-16 or Latin-1 and at most 5 MB.
 
+The columns may be separated by commas, semicolons or tabs, so a CSV file saved from Excel works. Rows without a hostname are skipped, and the message afterwards says how many.
+
+A row whose hostname is already in the list is skipped too, so uploading the same file again adds nothing. The message names the skipped hostnames. Capitals make no difference, and a hostname that appears twice in one file is added once. The import does not change existing devices. If two devices really do share a hostname (a `printer` at two sites, for example), tick **Also add hostnames that already exist** before you import.
+
 ## Working with the list
 
-- **Search**: type in the search box and press Enter. It looks in the name, IP and MAC address, type, operating system and location of every device, not only the ones on the page. Pick a type or location to narrow the list further. With more than 50 locations (one per client, for example) the location filter is a box: type part of the name and pick it from the suggestions.
+- **Search**: type in the search box and press Enter. It looks in the name, IP and MAC address, type, operating system and location of every device, not only the ones on the page. Capitals and accents make no difference. Pick a type or location to narrow the list further. With more than 50 locations (one per client, for example) the location filter is a box: type part of the name and pick it from the suggestions.
 - **Pages**: the list shows 50 devices at a time. The links under the list go to other pages, and the menu next to them shows 25, 100 or 200 at a time.
-- **Sort**: click a column header. Click again to reverse. Sorting covers the whole list, so page 1 is always the start of that order. IP addresses sort as text (10.0.0.10 comes before 10.0.0.2).
+- **Sort**: click a column header. Click again to reverse. Sorting covers the whole list, so page 1 is always the start of that order. Numbers count as numbers: 10.0.0.2 comes before 10.0.0.10.
 - **Open**: click a row.
 - **Edit, duplicate, delete**: the menu at the end of each row. Duplicate copies type, operating system and location, which helps with a batch of similar machines.
 - **Delete several at once** (administrators): tick the boxes, then **Delete selected**. The box in the header selects every row on the current page.
+- **Edit together**: if a colleague saves the same device while you are editing it, PrivateGlue tells you instead of overwriting their change. What you typed stays on the form. The same goes for credentials and notes.
 
 ## The device page
 
 A device page shows its details, the credentials and notes linked to it, and for some devices live information:
 
-- **Proxmox VE hosts**: with a linked credential, **Fetch details** reads nodes, virtual machines and storage from the host. Set the operating system to "Proxmox VE" to get this.
-- **Switches, routers, access points and firewalls**: if the device answers SNMP, you can view its interfaces and VLANs.
+- **Proxmox VE hosts**: with a linked credential, editors and administrators can **Fetch details**: nodes, virtual machines and storage, read from the host. Set the operating system to "Proxmox VE" to get this. It signs in to the address of the device with the credential you choose, and checks the certificate first. A standard Proxmox install has a self-signed certificate: tick **Accept a self-signed certificate** if you trust the network in between.
+- **Switches, routers, access points and firewalls**: if the device answers SNMP, editors and administrators can view its interfaces and VLANs. PrivateGlue asks with SNMP v1/v2c and the community `public`, unless you set `SNMP_COMMUNITY` (see [Configuration](Configuration)).
 
 A device that came from an integration shows **Synced from** with a link to its record in the other system.
 

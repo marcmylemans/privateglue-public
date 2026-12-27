@@ -1,0 +1,68 @@
+{% import '_macros.html' as ui %}
+{% set offsite = feat.offsite_backups.shown() %}
+<div class="col-12">
+  <section class="panel" aria-labelledby="offsiteTitle" id="offsite-backups">
+    <div class="panel-header">
+      <h2 class="panel-title" id="offsiteTitle"><i class="bi bi-cloud-upload" aria-hidden="true"></i> Off-site copies
+        {{ ui.hint('Copies each backup to your own S3 storage, such as Backblaze B2, Cloudflare R2 or MinIO.') }}</h2>
+      <span class="small text-body-secondary">
+        {% if not offsite.enabled %}Off{% elif offsite.sent_at %}Last copy {{ offsite.sent_at.strftime('%Y-%m-%d %H:%M') }}{% else %}No copy yet{% endif %}
+      </span>
+    </div>
+    <form method="POST" action="{{ url_for('offsite_backups.save') }}" class="panel-body">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if offsite.enabled and offsite.problem %}
+      <div class="alert alert-danger" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div><strong>The last off-site copy failed.</strong> {{ offsite.problem }} PrivateGlue tries again every hour.</div></div>
+      {% endif %}
+      <p class="small text-body-secondary">Only backups with a password are sent.{% if not backup_settings.has_password %} <strong><a href="#backup-settings">Set a backup password</a> first.</strong>{% endif %}
+        <a href="https://privateglue.app/docs/off-site-backups/" target="_blank" rel="noopener">Learn more</a></p>
+      <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="1" id="offsiteEnabled"{% if offsite.enabled %} checked{% endif %}>
+        <label class="form-check-label" for="offsiteEnabled">Copy backups to this storage</label>
+      </div>
+      <div class="row g-3">
+        <div class="col-lg-6">
+          <label class="form-label" for="offsiteEndpoint">Storage address (S3 endpoint)</label>
+          <input class="form-control" type="text" name="endpoint" id="offsiteEndpoint" maxlength="300" value="{{ offsite.endpoint }}" placeholder="https://s3.eu-central-003.backblazeb2.com" autocomplete="off">
+        </div>
+        <div class="col-lg-3 col-sm-6">
+          <label class="form-label" for="offsiteBucket">Bucket</label>
+          <input class="form-control" type="text" name="bucket" id="offsiteBucket" maxlength="63" value="{{ offsite.bucket }}" autocomplete="off">
+        </div>
+        <div class="col-lg-3 col-sm-6">
+          <label class="form-label" for="offsiteRegion">Region (optional)</label>
+          <input class="form-control" type="text" name="region" id="offsiteRegion" maxlength="60" value="{{ offsite.region }}" placeholder="from the address" autocomplete="off">
+        </div>
+        <div class="col-lg-6">
+          <label class="form-label" for="offsiteAccess">Access key (Backblaze calls it keyID)</label>
+          <input class="form-control mono" type="text" name="access_key" id="offsiteAccess" maxlength="200" value="{{ offsite.access_key }}" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="col-lg-6">
+          <label class="form-label" for="offsiteSecret">Secret key (Backblaze calls it applicationKey)</label>
+          <input class="form-control" type="password" name="secret_key" id="offsiteSecret" maxlength="200" autocomplete="new-password"{% if offsite.has_secret %} placeholder="Saved. Leave empty to keep it."{% endif %}>
+        </div>
+        <div class="col-lg-6">
+          <label class="form-label" for="offsiteFolder">Folder in the bucket</label>
+          {{ ui.hint('One folder per install, or they remove each other\'s copies.', id='offsiteFolderHelp') }}
+          <input class="form-control" type="text" name="folder" id="offsiteFolder" maxlength="200" value="{{ offsite.folder }}" aria-describedby="offsiteFolderHelp">
+        </div>
+        <div class="col-lg-3 col-sm-6">
+          <label class="form-label" for="offsiteKeep">Keep the newest</label>
+          {{ ui.hint('Counts scheduled copies only. Copies you made yourself stay.') }}
+          <input class="form-control" type="number" name="keep" id="offsiteKeep" min="1" max="{{ feat.offsite_backups.max_keep }}" value="{{ offsite.keep }}">
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="submit" class="btn btn-primary">Save and test</button>
+        {% if offsite.ready %}
+        <a class="btn btn-outline-secondary" href="{{ url_for('offsite_backups.copies') }}"><i class="bi bi-cloud-download" aria-hidden="true"></i> Show off-site copies</a>
+        <button type="submit" form="offsiteForget" class="btn btn-outline-danger ms-auto">Remove storage</button>
+        {% endif %}
+      </div>
+    </form>
+    <form id="offsiteForget" method="POST" action="{{ url_for('offsite_backups.save') }}" data-confirm="Remove the storage settings and keys? Copies already in the bucket stay there." data-confirm-ok="Remove">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="forget" value="1">
+    </form>
+  </section>
+</div>

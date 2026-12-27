@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% set active_nav = 'profile' %}
+{% block title %}Link account · {{ APP_NAME }}{% endblock %}
+{% block content %}
+<div class="narrow-page">
+{{ ui.page_header('Link your ' ~ name ~ ' account', icon='link-45deg') }}
+<form method="POST" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="panel-body">
+    <label class="form-label" for="password">Your PrivateGlue password</label>
+    <input type="password" name="password" id="password" class="form-control{% if error %} is-invalid{% endif %}" required autofocus autocomplete="current-password">
+    {% if error %}<div class="invalid-feedback">{{ error }}</div>{% endif %}
+    <div class="form-text">Next you sign in at {{ name }}. That account can then sign in as you here.</div>
+  </div>
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">Continue</button>
+    <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary">Cancel</a>
+  </div>
+</form>
+</div>
+{% endblock %}

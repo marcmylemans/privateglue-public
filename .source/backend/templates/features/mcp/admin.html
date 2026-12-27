@@ -3,7 +3,7 @@
 {% block title %}AI agents (MCP) · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{{ ui.page_header('AI agents (MCP)', 'Let AI tools look things up in PrivateGlue over the Model Context Protocol.', icon='robot') }}
+{{ ui.page_header('AI agents (MCP)', icon='robot') }}
 
 <div class="row g-3 mb-3">
   <div class="col-lg-7">
@@ -17,25 +17,27 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <fieldset class="panel-body" {% if state.policy != 'switch' %}disabled{% endif %}>
           <legend class="visually-hidden">Access for AI agents</legend>
-          <p class="small text-body-secondary">People make a token on their profile page and put it in their AI tool. The agent then reads what that person can read, and never changes anything. What it reads is sent to the company that runs that AI tool, and an agent can be tricked by text it reads, such as a note written to mislead it.</p>
+          <p class="small text-body-secondary">AI tools can only read. What they read is sent to the AI company.
+            {{ ui.hint('Text in a note can trick an AI tool.') }}
+            <a href="https://privateglue.app/docs/ai-agents/" target="_blank" rel="noopener">Learn more<span class="visually-hidden"> (opens in a new tab)</span></a></p>
           <div class="form-check form-switch mb-3">
             <input class="form-check-input" type="checkbox" role="switch" name="enabled" id="mcpEnabled" value="1"
                    {% if state.switch_enabled and state.policy == 'switch' %}checked{% endif %} aria-describedby="mcpEnabledHelp">
             <label class="form-check-label" for="mcpEnabled">Let AI agents connect</label>
-            <div class="form-text" id="mcpEnabledHelp">
-              {% if state.policy == 'demo' %}Not available in demo mode.
-              {% elif state.policy == 'never' %}Turned off in this server's settings (<code class="code-inline">MCP=never</code>).
-              {% else %}Devices, notes, dates to watch and which credentials exist, without any password.{% endif %}
-            </div>
+            {% if state.policy == 'demo' %}<div class="form-text" id="mcpEnabledHelp">Not available in demo mode.</div>
+            {% elif state.policy == 'never' %}<div class="form-text" id="mcpEnabledHelp">Turned off in this server's settings (<code class="code-inline">MCP=never</code>).</div>
+            {% else %}{{ ui.hint('Devices, notes, dates and shared credentials. Never passwords.', id='mcpEnabledHelp') }}{% endif %}
           </div>
           <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" role="switch" name="secrets" id="mcpSecretsSwitch" value="1"
                    {% if state.switch_secrets and state.secrets_policy == 'switch' %}checked{% endif %}
-                   {% if state.secrets_policy != 'switch' %}disabled{% endif %} aria-describedby="mcpSecretsSwitchHelp">
+                   {% if state.secrets_policy != 'switch' or not state.switch_enabled %}disabled{% endif %}
+                   {% if state.secrets_policy == 'switch' %}data-needs="#mcpEnabled"{% endif %} aria-describedby="mcpSecretsSwitchHelp">
             <label class="form-check-label" for="mcpSecretsSwitch">Allow agents to read secrets that were shared with them</label>
             <div class="form-text" id="mcpSecretsSwitchHelp">
               {% if state.policy == 'switch' and state.secrets_policy == 'never' %}Turned off in this server's settings (<code class="code-inline">MCP_SECRETS=never</code>).
-              {% elif state.policy == 'switch' %}Only credentials someone marked "AI agents may read this", and only with a token that may read secrets. A secret an agent reads leaves PrivateGlue. Needs the first switch.
+              {% elif state.policy == 'switch' %}Shared secrets leave PrivateGlue.
+                {{ ui.hint('Only credentials marked "AI agents may read this", with a token allowed to read secrets.') }}
               {% else %}Not available.{% endif %}
             </div>
           </div>
@@ -49,11 +51,11 @@
       <div class="panel-header"><h2 class="panel-title" id="mcpAddressTitle"><i class="bi bi-plug" aria-hidden="true"></i> Connection</h2></div>
       <div class="panel-body">
         <label class="form-label" for="mcpAdminAddress">Address</label>
-        <div class="input-group mb-3">
+        {{ ui.hint("Make a token on your profile page. Tools that need OAuth don't work yet.") }}
+        <div class="input-group">
           <input type="text" id="mcpAdminAddress" class="form-control mono" value="{{ address }}" readonly>
           <button type="button" class="btn btn-outline-secondary" data-copy="#mcpAdminAddress" data-copy-message="Address copied" aria-label="Copy address"><i class="bi bi-copy" aria-hidden="true"></i></button>
         </div>
-        <p class="small text-body-secondary mb-0">A remote MCP server over Streamable HTTP. The AI tool sends <code class="code-inline">Authorization: Bearer</code> with a token from a profile page. Tools that only sign in with OAuth cannot connect yet.</p>
       </div>
     </section>
   </div>
@@ -140,4 +142,15 @@
   <div class="panel-body"><span class="small text-body-secondary">No calls yet.</span></div>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  // A switch that only means something while another one is on stays greyed out until then.
+  document.querySelectorAll('[data-needs]').forEach(function (el) {
+    var first = document.querySelector(el.getAttribute('data-needs'));
+    first.addEventListener('change', function () { el.disabled = !first.checked; });
+    el.disabled = !first.checked;
+  });
+</script>
 {% endblock %}

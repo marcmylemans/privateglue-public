@@ -516,6 +516,14 @@ def security_event(event, now=None):
     user_path = f"/admin/users/edit/{event['target_id']}" if event.get("target_id") else None
     if action == "auth.sign_in_failed" and s.sec_failed_sign_ins:
         return _failed_sign_in(event, now)
+    if action == "backup.failed":  # always: nobody turns a schedule on and expects silence
+        return _queue_security("backup_failed", "The scheduled backup failed: "
+                               + (messages.clean(detail, 150) or "see the server log"), now,
+                               path="/admin/about")
+    if action == "backup.offsite_failed":  # as above: a copy people count on stopped
+        return _queue_security("offsite_failed", "The off-site copy of a backup failed: "
+                               + (messages.clean(detail, 150) or "see the server log"), now,
+                               path="/admin/about")
     if s.sec_new_admin and ((action == "user.created" and detail.startswith("Role admin"))
                             or (action == "user.updated" and "Role is now admin" in detail)):
         if not _hourly_ok("new_admin", now):

@@ -39,6 +39,8 @@ SECRET_KEY=$(openssl rand -hex 32)
 PRIVATEGLUE_HOME=/opt/privateglue
 PYTHONPATH=/opt/privateglue
 PYTHONUNBUFFERED=1
+# Behind a reverse proxy with HTTPS (Caddy, Nginx Proxy Manager, Traefik, nginx): set
+# TRUSTED_PROXIES=1 and FORCE_HTTPS=true. Without a proxy, leave both as they are.
 TRUSTED_PROXIES=0
 FORCE_HTTPS=false
 ALLOW_SERVER_SCAN=false

@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
   {% for path in feature_assets('css') %}<link rel="stylesheet" href="{{ url_for('static', filename=path) }}">
   {% endfor %}
+  {% for tpl in feature_templates('head') %}{% include tpl %}
+  {% endfor %}
   {% block head %}{% endblock %}
 </head>
 {% set nav = active_nav | default(request.endpoint.split('.')[0] if request.endpoint else '') %}

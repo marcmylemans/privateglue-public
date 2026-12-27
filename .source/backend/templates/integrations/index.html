@@ -3,7 +3,7 @@
 {% block title %}Integrations · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{{ ui.page_header('Integrations', 'Connect ' ~ APP_NAME ~ ' to the other systems you run. Everything is off until you turn it on.', count=items|length) }}
+{{ ui.page_header('Integrations', count=items|length) }}
 
 {% if not items %}
   {{ ui.empty_state('plug', 'No integrations installed', 'This version of ' ~ APP_NAME ~ ' ships without integration modules.') }}
@@ -62,6 +62,5 @@
 </div>
 {% endif %}
 {% if feat.notifications %}
-<p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-bell" aria-hidden="true"></i> Messages by email, ntfy or webhook when something runs out are set up under <a href="{{ url_for('notifications.settings_page') }}">Notifications</a>.</p>
 {% endif %}
 {% endblock %}

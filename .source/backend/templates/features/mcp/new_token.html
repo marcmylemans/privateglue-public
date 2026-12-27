@@ -6,7 +6,7 @@
 
 {% block content %}
 <div class="narrow-page">
-{{ ui.page_header('New token for AI agents', 'An AI tool connects with this token and acts as you, read-only.', icon='robot') }}
+{{ ui.page_header('New token for AI agents', icon='robot', hint_text='It can only read, as you.') }}
 
 <form method="POST" action="{{ url_for('mcp.new_token') }}" class="panel" novalidate>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -14,9 +14,9 @@
     {% if error %}<div class="alert alert-danger d-flex gap-2" role="alert"><i class="bi bi-x-octagon" aria-hidden="true"></i><div>{{ error }}</div></div>{% endif %}
     <div class="mb-3">
       <label class="form-label" for="mcpName">Name</label>
+      {{ ui.hint('So you can tell your tokens apart.', id='mcpNameHelp') }}
       <input type="text" name="name" id="mcpName" class="form-control" maxlength="80" required autocomplete="off"
              value="{{ values.name or '' }}" placeholder="e.g. Laptop" aria-describedby="mcpNameHelp" {% if not error %}autofocus{% endif %}>
-      <div class="form-text" id="mcpNameHelp">Where you use it, so you can tell your tokens apart.</div>
     </div>
     <div class="mb-3">
       <label class="form-label" for="mcpExpiry">Ends after</label>
@@ -32,7 +32,8 @@
       <label class="form-check-label" for="mcpSecrets">This token may read secrets</label>
       <div class="form-text" id="mcpSecretsHelp">
         {% if state.secrets_policy != 'switch' %}Not available: reading secrets through AI agents is turned off in this server's settings.
-        {% else %}Only of credentials someone marked "AI agents may read this"{% if not state.secrets_allowed %}, and only once an administrator allows it{% endif %}. A secret the agent reads leaves PrivateGlue.{% endif %}
+        {% else %}What it reads leaves PrivateGlue.{% if not state.secrets_allowed %} An administrator has to allow it first.{% endif %}
+          {{ ui.hint('Only credentials marked "AI agents may read this".') }}{% endif %}
       </div>
     </div>
   </div>

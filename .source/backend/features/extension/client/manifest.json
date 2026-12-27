@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "PrivateGlue",
+  "short_name": "PrivateGlue",
+  "version": "0.2.0",
+  "description": "Fill logins from your own PrivateGlue server, only on the address saved for them.",
+  "minimum_chrome_version": "116",
+  "action": {
+    "default_title": "PrivateGlue",
+    "default_popup": "popup.html",
+    "default_icon": {"16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png"}
+  },
+  "icons": {"16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png"},
+  "options_ui": {"page": "options.html", "open_in_tab": true},
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+  }
+}

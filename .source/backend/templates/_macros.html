@@ -1,12 +1,19 @@
 {# Shared UI building blocks. Import with: {% import "_macros.html" as ui %} #}
 
-{% macro page_header(title, subtitle=None, icon=None, count=None) -%}
+{% macro hint(text, id=None) -%}
+{# The ⓘ next to a label or title: explanation that shows on hover, tap or keyboard focus.
+   See "Text on app pages" in CLAUDE.md before adding one. #}
+<span class="pg-hint"{% if id %} id="{{ id }}"{% endif %} tabindex="0" role="note" data-bs-toggle="tooltip" title="{{ text }}"><i class="bi bi-info-circle" aria-hidden="true"></i></span>
+{%- endmacro %}
+
+{% macro page_header(title, subtitle=None, icon=None, count=None, hint_text=None) -%}
 <div class="page-header">
   <div class="page-header-text">
     <h1 class="page-title">
       {%- if icon %}<i class="bi bi-{{ icon }} page-title-icon" aria-hidden="true"></i>{% endif -%}
       {{ title }}
       {%- if count is not none %} <span class="count-pill" aria-label="{{ count }} items">{{ count | thousands }}</span>{% endif -%}
+      {%- if hint_text %} {{ hint(hint_text) }}{% endif -%}
     </h1>
     {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
   </div>
@@ -109,9 +116,9 @@
         {% if device.ip_address %}<span class="mono small text-body-secondary">{{ device.ip_address }}</span>{% endif %}
       </label>
     {% endfor %}
-    <p class="picker-status text-body-secondary small m-2" aria-live="polite">Loading devices…</p>
+    <p class="picker-status text-body-secondary small m-2" aria-live="polite" hidden></p>
     <p class="picker-none text-body-secondary small m-2" hidden>No devices yet. <a href="{{ url_for('devices.add_device') }}">Add one first.</a></p>
-    <noscript><p class="text-body-secondary small m-2">Turn on JavaScript to link more devices.</p></noscript>
+    <noscript><p class="text-body-secondary small m-2">Linking other devices needs JavaScript. The ones above stay linked while they are ticked.</p></noscript>
   </div>
 </div>
 {%- endmacro %}
@@ -164,3 +171,11 @@
 <input type="hidden" name="{{ key }}" value="{{ value }}">
 {% endfor %}
 {%- endmacro %}
+
+{# Show and copy buttons for a secret of a credential. The value is not in the page: a click
+   fetches it from credentials.reveal_secret, which writes the click to the activity log.
+   what: "password", "field:<id>" or "old_password:<id>". target: id of the input to fill. #}
+{% macro secret_buttons(credential, what, target, label, message) %}
+<button class="btn btn-outline-secondary" type="button" data-secret-show="{{ what }}" data-secret-url="{{ url_for('credentials.reveal_secret', id=credential.id) }}" data-secret-target="#{{ target }}" aria-label="Show {{ label }}" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i></button>
+<button class="btn btn-outline-secondary" type="button" data-secret-copy="{{ what }}" data-secret-url="{{ url_for('credentials.reveal_secret', id=credential.id) }}" data-copy-message="{{ message }}" aria-label="Copy {{ label }}"><i class="bi bi-copy" aria-hidden="true"></i></button>
+{% endmacro %}

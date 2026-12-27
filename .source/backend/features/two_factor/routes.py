@@ -4,6 +4,7 @@ from flask import (Blueprint, current_app, flash, redirect, render_template, req
                    session, url_for)
 from flask_login import current_user, login_required, login_user
 
+from backend import features
 from backend.extensions import db, limiter
 from backend.models.users import User
 from backend.utils import audit
@@ -260,4 +261,7 @@ def enforce_policy():
         return None
     if not service.policy_applies(current_user) or service.is_enabled(current_user):
         return None
+    sso = features.get("sso")
+    if sso is not None and sso.second_factor_done(current_user):
+        return None   # signed in through a provider the administrator trusts for this
     return redirect(url_for("two_factor.setup"))

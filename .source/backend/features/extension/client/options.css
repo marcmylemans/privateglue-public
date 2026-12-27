@@ -1,0 +1,6 @@
+body.options { width: auto; max-width: 560px; margin: 24px auto; background: var(--canvas); }
+body.options .top { border: 1px solid var(--border); border-radius: 12px 12px 0 0; }
+body.options main { background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 12px 12px; padding: 18px 20px 20px; }
+body.options main > * + * { margin-top: 18px; }
+body.options ul { padding-left: 18px; margin: 0; }
+body.options .note { white-space: normal; }

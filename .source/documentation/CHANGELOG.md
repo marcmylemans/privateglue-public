@@ -6,6 +6,100 @@ All notable changes to **PrivateGlue** will be documented in this file.
 
 ## Unreleased
 
+## v0.11.0 (2026-12-27)
+
+### Changed
+- **Less text on the pages.** Explanation that is still useful now sits behind an ⓘ icon: hover
+  over it, tap it or tab to it. The words are shorter and simpler, and repeated subtitles are
+  gone. Warnings stay on the page.
+- **The AI secrets switch** stays greyed out until AI agents may connect, and turning the first
+  switch off also turns this one off when you save.
+
+### Added
+- **Sign in with Pocket ID, Authentik, Keycloak, Microsoft Entra ID or another OpenID Connect
+  provider.** Off until an administrator sets one up under **Sign-in provider**. Passwords keep
+  working. See [Sign-in with a provider](https://github.com/marcmylemans/privateglue-public/wiki/Sign-in-with-a-provider).
+- **Off-site copies of backups.** PrivateGlue can copy each backup to your own S3-compatible
+  storage, such as Backblaze B2, Cloudflare R2 or MinIO, and fetch one back to restore it.
+  Only backups with a password are sent. Set it up under **System & backups**.
+- **Install PrivateGlue as an app.** On a phone or computer your browser can now install it with
+  its own icon and window. It needs HTTPS and a connection to your server: nothing is stored on
+  the device. See "Install as an app" in the guide.
+- **Browser extension for Chrome and Edge.** Fills a saved login on the page it belongs to, and
+  warns on a look-alike page. Off until the server sets `BROWSER_EXTENSION=on`; you then download
+  it from your profile and load it by hand. See "Browser extension" in the guide.
+- **Scheduled backups.** PrivateGlue can make a backup every day and keep the newest ones: set
+  the hour and the number under **System & backups**. New installs start with this on, and
+  the first backup waits until the first account exists. A backup
+  that fails shows on that page and goes to your notification channels.
+- **A password on your backups.** Optional. Backups are then encrypted as a whole and can only
+  be restored with that password. Keep it outside PrivateGlue, nobody can recover it.
+- **Proxmox installs behind a reverse proxy.** The install script and its guide page now tell
+  you which two settings to change.
+
+### Fixed
+- **Empty strip in cards** that stand side by side, on the dashboard and other pages.
+- The first screen of a new install left out how large a backup you may upload.
+- An empty CSV file gave an error page.
+- The SNMP page of a device without a type gave an error page.
+- A credential could be linked to the same device twice. Double links are removed when the
+  new version starts.
+- The device box on the credential and note forms kept saying "Loading devices…" in a browser
+  without JavaScript.
+
+### Security
+- **Sign out now works with "Keep me signed in".** Before, the browser stayed signed in after
+  Sign out when that box was ticked. Sign out once more after updating.
+- **Passwords are no longer part of the credential page.** The password, hidden extra fields
+  and previous passwords are fetched when you click show or copy, and each of those clicks is
+  written to the activity log by the server.
+- **Fetching Proxmox details is stricter.** It takes an editor or administrator and a click on
+  the button, you see and choose which credential is used, and the host's certificate is
+  checked before the password is sent. A click on a prepared link can no longer start it.
+- **SNMP details are for editors and administrators.** Read-only accounts can no longer make
+  the server contact devices.
+- **Images from other sites in notes are links.** Opening a note no longer tells another site
+  who reads it.
+- Sign-in takes the same time for a username that does not exist, so usernames cannot be
+  guessed from the response time.
+- A "keep me signed in" cookie of a deleted account can no longer sign in to an account
+  made after it.
+- After you change the server address of the email channel, the ntfy channel or an
+  integration, type its saved password or token again. It is no longer sent to a new
+  address by itself.
+- With two-factor sign-in required, an AI agent token of an account that has not set it up
+  is paused until it has.
+- With `NOTIFICATION_TARGETS=public`, a connection is only opened to an address that passed
+  the check.
+- Three unused addresses that could add, change or delete a credential without a trace in the
+  activity log are gone.
+
+### Improved
+- **Two people editing the same thing no longer overwrite each other.** When someone else saved
+  the same device, credential or note while you had it open, PrivateGlue tells you, saves
+  nothing and keeps what you typed. Save again to replace the other version.
+- **CSV files from Excel import as they are.** Files with semicolons or tabs, in the Windows
+  character set, or with `.CSV` in capitals are now read correctly. Rows without a hostname
+  are skipped and counted.
+- **Importing a CSV file twice no longer doubles your devices.** Rows with a hostname that is
+  already in the list are skipped and named. Tick **Also add hostnames that already exist** if
+  two devices really share a name.
+- **Search ignores accents as well as capitals.** Searching for `ecole` or `école` finds
+  `ÉCOLE-NAS`, in devices, credentials, notes and AI agent lookups.
+- **Lists sort the way people count.** `dev-2` comes before `dev-10`, and `10.0.0.9` before
+  `10.0.0.100`.
+
+### Good to know when updating
+- Scheduled backups are off on an install you update. Turn them on under **System & backups**,
+  **Backup settings**.
+- Proxmox VE hosts with their standard self-signed certificate: tick **Accept a self-signed
+  certificate** when you fetch details.
+- Do your notes show images from another site? Set `NOTE_IMAGES=remote` to keep that.
+
+### Documentation
+- **The SNMP settings are documented.** `SNMP_COMMUNITY` and `SNMP_PORT` decide how the device
+  page reads interfaces and VLANs. The app already pointed at `SNMP_COMMUNITY`, the guide did not.
+
 ## v0.10.2 (2026-12-19)
 
 ### Security

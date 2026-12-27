@@ -216,7 +216,7 @@ class ProxmoxIntegration(Integration):
     icon = "boxes"
     docs = "proxmox.md"
     fields = [
-        Field("host", "Host", required=True, placeholder="pve1.lan or 192.168.1.10",
+        Field("host", "Host", destination=True, required=True, placeholder="pve1.lan or 192.168.1.10",
               help="Host name or IP address of any node in the cluster. No https:// and no port."),
         Field("port", "Port", kind="number", default=8006),
         Field("api_id", "API token ID", required=True, placeholder="privateglue@pve!import",

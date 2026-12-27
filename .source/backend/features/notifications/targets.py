@@ -85,8 +85,37 @@ def check_url(url):
 # check_url() and check_host() look the name up and refuse internal addresses, but the HTTP
 # and SMTP libraries then look the name up again to connect. A name whose answer changes
 # between the two lookups (DNS rebinding) would pass the check and still reach an internal
-# address. So in public mode the connection itself is checked too: right after the socket
-# connects, the address on the other end must be public, or the socket is closed.
+# address. So in public mode the name is looked up once more, every answer must be public,
+# and the connection goes to exactly one of those answers: nothing is opened to an internal
+# address. check_peer() then confirms the other end before anything, TLS included, is sent.
+
+
+def connect_checked(host, port, timeout, source_address=None, socket_options=()):
+    """A socket connected to a public address of ``host`` (only used in public mode)."""
+    host = host.strip("[]")
+    addresses = _resolve(host, port)
+    if not addresses or not all(is_public_address(a) for a in addresses):
+        raise TargetRefused("This server only sends to public internet addresses, and "
+                            f"{host} points to an internal or private one.")
+    error = None
+    for address in addresses:
+        sock = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET,
+                             socket.SOCK_STREAM)
+        try:
+            for option in socket_options or ():
+                sock.setsockopt(*option)
+            if timeout is None or isinstance(timeout, (int, float)):
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect((address, port))
+        except OSError as exc:
+            sock.close()
+            error = exc
+            continue
+        check_peer(sock)
+        return sock
+    raise error
 
 def check_peer(sock):
     """Close and refuse a connected socket whose other end is not a public address."""
@@ -114,18 +143,27 @@ def http_session():
     from requests.adapters import HTTPAdapter
     from urllib3.connection import HTTPConnection, HTTPSConnection
     from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+    from urllib3.exceptions import ConnectTimeoutError, NameResolutionError, NewConnectionError
+
+    def _open(conn):
+        try:
+            return connect_checked(conn._dns_host, conn.port, conn.timeout,
+                                   conn.source_address, conn.socket_options)
+        except socket.gaierror as exc:
+            raise NameResolutionError(conn.host, conn, exc) from exc
+        except socket.timeout as exc:
+            raise ConnectTimeoutError(
+                conn, f"Connection to {conn.host} timed out. (connect timeout={conn.timeout})") from exc
+        except OSError as exc:
+            raise NewConnectionError(conn, f"Failed to establish a new connection: {exc}") from exc
 
     class _CheckedHTTPConnection(HTTPConnection):
         def _new_conn(self):
-            sock = super()._new_conn()
-            check_peer(sock)
-            return sock
+            return _open(self) if public_only() else super()._new_conn()
 
     class _CheckedHTTPSConnection(HTTPSConnection):
         def _new_conn(self):
-            sock = super()._new_conn()
-            check_peer(sock)
-            return sock
+            return _open(self) if public_only() else super()._new_conn()
 
     class _CheckedHTTPPool(HTTPConnectionPool):
         ConnectionCls = _CheckedHTTPConnection
@@ -152,15 +190,16 @@ def _checked_smtp_classes():
 
     class CheckedSMTP(smtplib.SMTP):
         def _get_socket(self, host, port, timeout):
-            sock = super()._get_socket(host, port, timeout)
-            check_peer(sock)
-            return sock
+            if not public_only():
+                return super()._get_socket(host, port, timeout)
+            return connect_checked(host, port, timeout, self.source_address)
 
     class CheckedSMTP_SSL(smtplib.SMTP_SSL):
         def _get_socket(self, host, port, timeout):
-            sock = super()._get_socket(host, port, timeout)
-            check_peer(sock)
-            return sock
+            if not public_only():
+                return super()._get_socket(host, port, timeout)
+            sock = connect_checked(host, port, timeout, self.source_address)
+            return self.context.wrap_socket(sock, server_hostname=self._host)
 
     return CheckedSMTP, CheckedSMTP_SSL
 

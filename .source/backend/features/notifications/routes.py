@@ -78,6 +78,11 @@ def save_channel(kind):
         return redirect(url_for("notifications.settings_page"))
     ch = engine.channel_row(kind)
     settings, secrets, problems = channel_mod.read_form(kind, request.form, ch.settings, ch.secrets)
+    if channel_mod.needs_secret_again(kind, request.form, ch.settings, ch.secrets, settings):
+        for problem in problems:
+            flash(problem, "danger")
+        flash("Nothing was saved.", "warning")
+        return redirect(url_for("notifications.settings_page") + f"#channel-{kind}")
     if not problems:
         try:
             channel_mod.check_target(kind, settings)

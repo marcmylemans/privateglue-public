@@ -163,7 +163,7 @@ class NetBox(Integration):
     icon = "diagram-3"
     docs = "netbox.md"
     fields = [
-        Field("url", "NetBox address", kind="url", required=True,
+        Field("url", "NetBox address", destination=True, kind="url", required=True,
               placeholder="https://netbox.example.lan",
               help="The address you open NetBox on, without /api."),
         Field("api_token", "API token", kind="password", required=True,

@@ -3,7 +3,7 @@
 {% block title %}Plan · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{{ ui.page_header('Plan', 'Your subscription and how many people can use this PrivateGlue.', icon='credit-card') }}
+{{ ui.page_header('Plan', icon='credit-card') }}
 
 {% if problem %}
 <div class="alert alert-warning d-flex gap-2" role="status"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>{{ problem }}</div></div>
@@ -29,8 +29,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="form-actions">
       <button type="submit" class="btn btn-primary"{% if DEMO_MODE %} disabled{% endif %}><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Change plan or billing details</button>
+      {{ ui.hint('A bigger plan restarts PrivateGlue for a few seconds.') }}
     </div>
-    <p class="form-text px-3 pb-3 mb-0">Opens the secure billing page of our payment provider. A bigger plan takes effect within a minute; this PrivateGlue restarts once, which takes a few seconds.</p>
   </form>
   {% else %}
   <p class="form-text px-3 pb-3 mb-0" id="noBilling">{{ no_billing }}</p>

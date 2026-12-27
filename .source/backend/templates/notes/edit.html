@@ -21,6 +21,7 @@
 {% block content %}
 <form method="post" id="noteForm">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if edit_state %}<input type="hidden" name="edit_state" value="{{ edit_state }}">{% endif %}
 
   {% call ui.page_header('New note' if create_mode else 'Edit ' ~ note.title, icon='pencil-square') %}
     <a href="{{ url_for('notes.list_notes', folder=folder or None) if create_mode else url_for('notes.view_note', ref=note.id) }}" class="btn btn-outline-secondary">Cancel</a>
@@ -33,16 +34,16 @@
         <div class="row g-3">
           <div class="col-md-7">
             <label for="filename" class="form-label">Title</label>
+            {{ ui.hint('Letters, numbers, spaces, - and _.', id='filenameHelp') }}
             <input type="text" class="form-control form-control-lg" name="filename" id="filename" required maxlength="120"
                    value="{{ filename | note_title }}" placeholder="e.g. proxmox-cluster-setup" {% if create_mode %}autofocus {% endif %}aria-describedby="filenameHelp" autocomplete="off">
-            <div id="filenameHelp" class="form-text">Also used as the file name. Letters, numbers, spaces, dashes and underscores.</div>
           </div>
           <div class="col-md-5">
             <label for="folder" class="form-label">Folder</label>
+            {{ ui.hint('Example: Clients/Acme.', id='folderHelp') }}
             <input type="text" class="form-control form-control-lg" name="folder" id="folder" maxlength="120" list="folderList"
                    value="{{ folder }}" placeholder="Not in a folder" aria-describedby="folderHelp" autocomplete="off">
             <datalist id="folderList">{% for path in all_folders %}<option value="{{ path }}">{% endfor %}</datalist>
-            <div id="folderHelp" class="form-text">Pick one or type a new one, for example Clients/Acme. Change it to move the note.</div>
           </div>
         </div>
       </div>

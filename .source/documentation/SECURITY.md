@@ -28,6 +28,9 @@ Last reviewed: 2026-11-14.
 - Notifications never contain a secret. `NOTIFICATION_TARGETS=public` keeps them from being
   sent to addresses inside the server's own network.
 - The container runs as an unprivileged user and refuses to start without `SECRET_KEY`.
+- The browser extension and signing in through a provider are off until you turn them on. The
+  extension signs in with the user's own password (and two-factor code), gets a password only to
+  fill it on its saved address or to copy it, and each time is in the activity log.
 
 ## What you have to do when it is reachable from the internet
 
@@ -86,7 +89,7 @@ These are not fixed in the app today. They matter most when you run it for other
   install. Run one container with its own data per customer.
 - **The app makes outbound connections to addresses its users enter**: SNMP and the Proxmox
   fetch use a device's address (any signed-in user can trigger them), integrations use the
-  address an admin configures. On a shared network this lets a user reach hosts next to the
+  address an admin configures, and so do off-site backup copies. On a shared network this lets a user reach hosts next to the
   container. Restrict what the container can reach at network level.
 - **The per-device Proxmox fetch does not verify the TLS certificate** and signs in with a
   stored username and password. Prefer the Proxmox VE integration, which uses a read-only
@@ -94,7 +97,8 @@ These are not fixed in the app today. They matter most when you run it for other
 - **Rate limits are kept in memory per worker process.** They slow guessing down but are not
   exact. Set `RATELIMIT_STORAGE_URI` to a Redis address for exact limits.
 - **Device licence keys are stored unencrypted** in the database, unlike credentials.
-- **Backups are not encrypted.**
+- **Backups are not encrypted unless you set a backup password.** Off-site copies are only
+  sent with one.
 
 ## Reporting a problem
 

@@ -80,6 +80,7 @@ Methods on `Feature`; leave out what you do not need. Full text in
 | `credential_validate(form, credential)` | Before a save. Return messages to refuse it. `credential` is None for a new one. |
 | `credential_saved(credential, form, created, password_changed, old_password)` | Filled in, has an id, not yet committed. |
 | `credential_viewed(credential)` | The credential page was opened. |
+| `credential_secret(credential, kind, item_id)` | Show or copy was clicked on a secret of yours (`{{ ui.secret_buttons(credential, "<kind>:<id>", ...) }}`). Return the value or None. Never put a secret in the page itself. The log entry is `credential.<kind>_shown` or `_copied`. |
 | `credential_deleted(credential)` | Just before the delete. |
 | `credential_query(query, args)` | Narrow the list. Return the query. |
 | `credential_search(text)` | More places the list search looks. Return a condition on `Credential` (for your own table: `Credential.id.in_(subquery)`) or None. Any match shows the credential. |
@@ -157,7 +158,10 @@ The list shows one page at a time (`backend/utils/paging.py`) and the search run
 | `dashboard_panels` | End of the lists | `<div class="col-lg-6">` holding a panel |
 | `note_view_main_panels` | Under the note text (`filename`) | whole `<section class="panel">` |
 | `note_view_side_panels` | Under the tags box | whole `<section class="panel">` |
+| `login_below` | Sign-in page, under the form | a link styled as a button, or nothing |
 | `profile_panels` | Profile page, above the danger zone (`user`) | whole `<section class="panel">` |
+| `about_backups` | System & backups, under Backup settings | `<div class="col-12">` holding a `panel` |
+| `head` | Inside `<head>` on every page, also before sign-in | `<link>` and `<meta>` tags |
 | `nav_admin` | Menu, under "System & backups" (admins only) | `<a class="nav-link">` like the others |
 
 ## Look and feel

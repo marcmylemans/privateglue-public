@@ -5,7 +5,7 @@
 
 {% block content %}
 {% if not query %}
-  {{ ui.page_header('Search', 'Find devices, notes and credentials.', icon='search') }}
+  {{ ui.page_header('Search', icon='search') }}
   <div class="panel">
     {{ ui.empty_state('search', 'What are you looking for?', 'Search by hostname, IP, MAC, OS, location, serial number, credential title or username, note title, tag or note text. Press / anywhere to jump to search.') }}
   </div>

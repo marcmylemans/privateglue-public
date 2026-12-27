@@ -42,5 +42,6 @@
   </div>
 </form>
 {% if feat.two_factor %}{% include "features/two_factor/admin_edit_user.html" %}{% endif %}
+{% if feat.sso %}{% include "features/sso/admin_edit_user.html" %}{% endif %}
 </div>
 {% endblock %}

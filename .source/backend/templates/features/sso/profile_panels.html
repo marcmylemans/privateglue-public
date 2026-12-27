@@ -1,0 +1,30 @@
+{% import '_macros.html' as ui %}
+{% set sso = feat.sso.status(user) %}
+{% if sso.name or sso.linked %}
+<section class="panel" aria-labelledby="ssoPanelTitle">
+  <div class="panel-header">
+    <h2 class="panel-title" id="ssoPanelTitle"><i class="bi bi-person-badge" aria-hidden="true"></i> Sign in with {{ sso.name or 'a provider' }}</h2>
+    {% if sso.linked %}<span class="small"><span class="status-dot ok me-1" aria-hidden="true"></span>Linked</span>
+    {% else %}<span class="small text-body-secondary"><span class="status-dot me-1" aria-hidden="true"></span>Not linked</span>{% endif %}
+  </div>
+  {% if sso.linked %}
+  <div class="panel-body small text-body-secondary">
+    Linked on {{ sso.linked.linked_at.strftime('%d %b %Y') }}.
+    {% if sso.no_password %}No password of its own. An administrator can set one.{% endif %}
+  </div>
+  {% if not sso.no_password %}
+  <div class="form-actions">
+    <form method="POST" action="{{ url_for('sso.unlink') }}" data-confirm="You then sign in with your password only." data-confirm-title="Unlink?" data-confirm-ok="Unlink">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-lg" aria-hidden="true"></i> Unlink</button>
+    </form>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <span class="small text-body-secondary">{{ ui.hint('Link once, then sign in with it. Your password keeps working.') }}</span>
+    <a href="{{ url_for('sso.link') }}" class="btn btn-primary"><i class="bi bi-link-45deg" aria-hidden="true"></i> Link account</a>
+  </div>
+  {% endif %}
+</section>
+{% endif %}

@@ -5,6 +5,7 @@ PrivateGlue records who did what, so you can answer "who looked at that password
 ## What is recorded
 
 - Opening a credential, and showing or copying its password, one-time code, extra fields or previous passwords.
+- Using a credential to read live details from a Proxmox VE host.
 - Every change and delete of a credential, device or note.
 - Uploading, downloading and deleting attachments.
 - Sign-ins, failed sign-ins and sign-outs, and everything around two-factor sign-in.
@@ -22,7 +23,7 @@ Each entry has the time, the account, what happened, the item and the IP address
 
 ## Good to know
 
-- Opening a credential counts as seeing its password, because the password is part of that page.
+- Opening a credential does not show its password. Showing or copying a password, a hidden extra field or an old password is a separate entry, written before the value leaves the server. Entries from before this version only say that the credential was opened, which back then meant the password was in the page.
 - The same person doing the same thing to the same item within a minute counts once. Failed sign-ins always count one by one.
 - Entries are kept for 12 months and cannot be changed in the app.
 - Entries stay when an account or an item is deleted.

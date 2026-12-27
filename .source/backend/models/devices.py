@@ -11,6 +11,8 @@ class Device(db.Model):
     serial_number = db.Column(db.String(100))
     license_key = db.Column(db.String(255))
     location = db.Column(db.String(100))
+    # Goes up with every save from the form. See backend/utils/edit_state.py.
+    revision = db.Column(db.Integer, nullable=False, default=0, server_default="0")
 
     # notes = db.Column(db.Text)
 

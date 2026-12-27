@@ -33,9 +33,13 @@ def tick(app):
             db.session.remove()
 
 
+def is_on():
+    return os.environ.get("INTEGRATIONS_SCHEDULER", "on").lower() not in ("off", "false", "0")
+
+
 def start(app):
     global _started
-    if _started or os.environ.get("INTEGRATIONS_SCHEDULER", "on").lower() in ("off", "false", "0"):
+    if _started or not is_on():
         return False
     _started = True
 

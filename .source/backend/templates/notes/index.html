@@ -13,7 +13,7 @@
 {% endblock %}
 
 {% block content %}
-{% call ui.page_header(folder_parts[-1] if folder else 'Notes', None if folder else 'Markdown documentation, tagged and linked to devices.', count=subtree_total) %}
+{% call ui.page_header(folder_parts[-1] if folder else 'Notes', count=subtree_total) %}
   {% if can_edit and folder %}
     <a href="{{ url_for('notes.rename_folder', folder=folder) }}" class="btn btn-outline-secondary"><i class="bi bi-pencil" aria-hidden="true"></i> Rename folder</a>
   {% endif %}

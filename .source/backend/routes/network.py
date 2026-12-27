@@ -1,19 +1,25 @@
 from flask import Blueprint, render_template, flash, url_for, redirect
 from flask_login import login_required
 from backend.models.devices import Device
+from backend.routes.devices import snmp_eligible
+from backend.utils.rbac import editor_required
 from backend.utils.snmp import snmp_get, get_interface_table, get_vlans, get_port_pvid, get_vlan_membership, get_vlan_port_types
 
 network_bp = Blueprint("network", __name__, url_prefix="/network")
 
 @network_bp.route("/scan/<int:device_id>")
 @login_required
+@editor_required
 def scan_device(device_id):
     device = Device.query.get_or_404(device_id)
-    if device.device_type.lower() not in ["switch", "router", "accesspoint", "firewall"]:
+    if not snmp_eligible(device):
         flash("SNMP scan only available for supported device types.", "warning")
         return redirect(url_for("devices.view_device", id=device.id))
 
-    # <-- define host from the device record
+    if not device.ip_address:
+        flash("Add an IP address to this device first.", "warning")
+        return redirect(url_for("devices.view_device", id=device.id))
+
     host = device.ip_address
 
     data = {

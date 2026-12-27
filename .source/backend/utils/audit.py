@@ -16,6 +16,7 @@ Action names are "<thing>.<what happened>" in the past tense:
     auth.signed_in  auth.sign_in_failed  auth.signed_out  auth.password_changed
     user.created  user.updated  user.deleted  user.password_reset
     backup.created  backup.downloaded  backup.restored
+    backup.offsite_copied  backup.offsite_failed  backup.offsite_fetched
     integration.settings_saved  integration.sync_started
     settings.server_scan_changed  settings.probe_key_replaced
 

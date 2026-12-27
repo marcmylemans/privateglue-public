@@ -28,15 +28,21 @@ def human_readable_time(seconds: int):
     if minutes: parts.append(f"{minutes}m")
     return " ".join(parts) if parts else "0m"
 
-def get_proxmox_client(device):
-    creds = device.credentials
-    if not creds:
-        raise ValueError("No credential found for this device")
+def pick_credential(device, credential_id=None):
+    """The linked credential to sign in with: the chosen one, else the one with "proxmox" in
+    its title, else the only one. None when that leaves a choice to the person: a password is
+    never sent to a host on a guess."""
+    if credential_id is not None:
+        return next((c for c in device.credentials if c.id == credential_id), None)
+    named = [c for c in device.credentials if "proxmox" in (c.title or "").lower()]
+    if len(named) == 1:
+        return named[0]
+    return device.credentials[0] if len(device.credentials) == 1 else None
 
-    # pick credential with “proxmox” in the title, else first
-    cred = next((c for c in creds if 'proxmox' in c.title.lower()), creds[0])
+
+def get_proxmox_client(device, cred, verify_tls=True):
     password = cred.get_decrypted_password()
-    username = cred.username
+    username = cred.username or "root"
     if '@' not in username:
         username = f"{username}@pam"
 
@@ -44,12 +50,12 @@ def get_proxmox_client(device):
         host=device.ip_address,
         user=username,
         password=password,
-        verify_ssl=False,
+        verify_ssl=verify_tls,
         port=8006
     )
 
-def fetch_proxmox_details(device):
-    client = get_proxmox_client(device)
+def fetch_proxmox_details(device, cred, verify_tls=True):
+    client = get_proxmox_client(device, cred, verify_tls)
     details = {}
 
     # ─── Host Summary ────────────────────────────────

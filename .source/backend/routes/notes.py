@@ -1,9 +1,11 @@
+import html
 import os
 from collections import Counter
 import json
 import markdown
 import re
 import bleach
+from bleach.html5lib_shim import Filter
 from flask import abort, has_request_context
 from backend.utils import audit
 from backend.extensions import db
@@ -13,8 +15,10 @@ from flask_login import login_required
 from backend.models.devices import Device
 from backend.utils.rbac import admin_required, editor_required, readonly_required
 from werkzeug.utils import secure_filename
-from backend.utils import note_index, paging, paths
+from backend.utils import edit_state, note_index, paging, paths
+from backend.app_security import remote_note_images
 from backend.utils.device_picker import device_choices
+from backend.utils.sqltext import fold
 
 notes_bp = Blueprint("notes", __name__, template_folder="../templates")
 NOTES_DIR = paths.NOTES_DIR
@@ -35,11 +39,38 @@ ALLOWED_ATTRIBUTES = {
 ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
 
 
+class ImagesAsLinks(Filter):
+    """An image on another site becomes a link to it, so opening a note contacts nobody."""
+
+    def __iter__(self):
+        in_link = 0
+        for token in super().__iter__():
+            kind, name = token.get("type"), token.get("name")
+            if name == "a" and kind in ("StartTag", "EndTag"):
+                in_link += 1 if kind == "StartTag" else -1
+            attrs = token.get("data") if name == "img" else None
+            src = (attrs.get((None, "src")) or "").strip() if attrs else ""
+            if not re.match(r"(https?:)?//", src, re.I):
+                yield token
+                continue
+            alt = html.unescape(attrs.get((None, "alt")) or "").strip()   # escaped again on the way out
+            text = {"type": "Characters", "data": alt or "Image"}
+            if in_link:
+                yield text
+                continue
+            yield {"type": "StartTag", "name": "a", "namespace": token.get("namespace"),
+                   "data": {(None, "href"): src, (None, "target"): "_blank", (None, "rel"): "noopener noreferrer",
+                            (None, "title"): "Open the image"}}
+            yield text
+            yield {"type": "EndTag", "name": "a", "namespace": token.get("namespace"), "data": {}}
+
+
 def render_markdown(content):
     """Single rendering pipeline for the viewer and the editor preview."""
     raw_html = markdown.markdown(content or "", extensions=["extra", "sane_lists"])
-    return bleach.clean(raw_html, tags=ALLOWED_TAGS, attributes=ALLOWED_ATTRIBUTES,
-                        protocols=ALLOWED_PROTOCOLS, strip=True)
+    return bleach.Cleaner(tags=ALLOWED_TAGS, attributes=ALLOWED_ATTRIBUTES,
+                          protocols=ALLOWED_PROTOCOLS, strip=True,
+                          filters=[] if remote_note_images() else [ImagesAsLinks]).clean(raw_html)
 
 
 def note_excerpt(content, width=160):
@@ -251,11 +282,11 @@ DEVICE_FILTER_MAX = 50    # past this many linked devices, search finds them by 
 def _matches(entry, text, hostnames=None):
     """Search box on the notes list: title, tags and linked device names first, the note's
     text only when needed."""
-    if text in entry.title.lower() or any(text in t.lower() for t in entry.tags):
+    if text in fold(entry.title) or any(text in fold(t) for t in entry.tags):
         return True
-    if hostnames and any(text in (hostnames.get(i) or "").lower() for i in entry.device_ids):
+    if hostnames and any(text in fold(hostnames.get(i) or "") for i in entry.device_ids):
         return True
-    return text in _note_text(entry.path).lower()
+    return text in fold(_note_text(entry.path))
 
 def _note_or_404(ref):
     entry = find_note(ref)
@@ -269,9 +300,15 @@ def _form_place(default_folder=""):
     folder = note_index.normalize_folder(request.form.get("folder", default_folder), root=NOTES_DIR)
     return folder, filename
 
+def _note_state(entry):
+    """See backend/utils/edit_state.py. The tags and links come from the note's meta file."""
+    meta = load_metadata(entry.path)
+    return edit_state.code(entry.path, _note_text(entry.path), meta.get("tags"), meta.get("device_ids"))
+
 def _edit_page(create_mode, entry=None, **values):
     device_ids = values.get("linked_device_ids", [])
     return render_template("notes/edit.html", create_mode=create_mode, note=entry,
+                           edit_state=values.get("edit_state"),
                            filename=values.get("filename", ""), folder=values.get("folder", ""),
                            content=values.get("content", ""), tags=values.get("tags", ""),
                            linked_device_ids=device_ids, all_devices=device_choices(device_ids),
@@ -332,7 +369,7 @@ def list_notes():
     if filter_device:
         entries = [e for e in entries if filter_device in e.device_ids]
     if search:
-        needle = search.lower()
+        needle = fold(search)
         entries = [e for e in entries if _matches(e, needle, hostnames)]
 
     if sort == "name":
@@ -343,9 +380,9 @@ def list_notes():
     # Folder rows come first and are paged together with the notes, so a folder with
     # hundreds of client folders still shows 50 rows at a time.
     if search:
-        needle = search.lower()
+        needle = fold(search)
         sub_rows = sorted((p for p in folders if p.startswith(prefix) and p != folder
-                           and needle in p.rpartition("/")[2].lower()), key=str.lower)
+                           and needle in fold(p.rpartition("/")[2])), key=str.lower)
     elif deep or filter_tag or filter_device:
         sub_rows = []
     else:
@@ -495,7 +532,8 @@ def edit_note(ref):
         device_ids = request.form.getlist("devices")
         again = dict(filename=request.form.get("filename", entry.title), folder=request.form.get("folder", entry.folder),
                      content=content, tags=request.form.get("tags", ""),
-                     linked_device_ids=[int(d) for d in device_ids if d.isdigit()])
+                     linked_device_ids=[int(d) for d in device_ids if d.isdigit()],
+                     edit_state=request.form.get(edit_state.FIELD))
         try:
             folder, filename = _form_place(entry.folder) if "filename" in request.form else (entry.folder, entry.filename)
             new_path = join_path(folder, filename)
@@ -507,20 +545,27 @@ def edit_note(ref):
         moved = new_path != entry.path
         taken = False
         with note_index.notes_lock(NOTES_DIR):
+            entry = _note_or_404(ref)   # as it is now: someone may have moved or saved it
+            state = _note_state(entry)
+            moved = new_path != entry.path
+            conflict = edit_state.changed(request.form, state)
             # Another note's file must never be overwritten (the same file under another case,
             # on a case-insensitive disk, is fine).
             taken = moved and os.path.exists(target) and not os.path.samefile(target, get_note_path(entry.path))
-            if moved and not taken:
+            if moved and not taken and not conflict:
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 os.replace(get_note_path(entry.path), target)
                 old_meta = get_meta_path(entry.path)
                 if os.path.exists(old_meta):
                     os.replace(old_meta, get_meta_path(new_path))
                 _prune_empty(entry.folder)
-            if not taken:
+            if not taken and not conflict:
                 with open(target, "w", encoding="utf-8") as f:
                     f.write(content)
                 save_metadata(new_path, tags, device_ids, note_id=entry.id)
+        if conflict:
+            flash(edit_state.message("note"), "danger")
+            return _edit_page(False, entry, **{**again, "edit_state": state}), 409
         if taken:
             where = f" in {folder}" if folder else ""
             flash(f"A note called '{filename[:-3]}' already exists{where}. Pick another title or folder.", "danger")
@@ -537,7 +582,7 @@ def edit_note(ref):
 
     return _edit_page(False, entry, filename=entry.title, folder=entry.folder,
                       content=_note_text(entry.path), tags=", ".join(entry.tags),
-                      linked_device_ids=entry.device_ids)
+                      linked_device_ids=entry.device_ids, edit_state=_note_state(entry))
 
 def _rename_problem(old, new, folders):
     """None when folder ``old`` can be renamed to ``new``, otherwise a message for people."""

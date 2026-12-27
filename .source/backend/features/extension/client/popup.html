@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PrivateGlue</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="icons/logo.svg" alt="" class="logo" width="32" height="32">
+    <div class="who">
+      <h1>PrivateGlue</h1>
+      <p id="who-line" class="muted"></p>
+    </div>
+    <button type="button" id="lock" class="icon-btn" title="Lock" aria-label="Lock" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+    </button>
+    <button type="button" id="open-server" class="icon-btn" title="Open PrivateGlue" aria-label="Open PrivateGlue" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+    </button>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <p id="status" class="status" role="status" hidden></p>
+</body>
+</html>

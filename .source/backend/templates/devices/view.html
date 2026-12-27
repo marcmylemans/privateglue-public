@@ -51,7 +51,7 @@
       </div>
     </section>
 
-    {% if is_proxmox or snmp_eligible %}
+    {% if can_edit and (is_proxmox or snmp_eligible) %}
     <section class="panel" aria-labelledby="integrationsTitle">
       <div class="panel-header"><h2 class="panel-title" id="integrationsTitle"><i class="bi bi-activity" aria-hidden="true"></i> Live details</h2></div>
       {% if is_proxmox %}
@@ -60,14 +60,25 @@
         <div class="item-main">
           <div class="fw-semibold">Proxmox VE</div>
           {% if device.credentials %}
-            <div class="small text-body-secondary">Fetch live node, VM, container and storage details using the linked credential.</div>
+            <div class="small text-body-secondary">Fetch live node, VM, container and storage details using a linked credential.</div>
           {% else %}
             <div class="small text-body-secondary">Link a credential to this device to fetch live host details.</div>
           {% endif %}
         </div>
         {% if device.credentials %}
-          <a href="{{ url_for('devices.fetch_device_info', id=device.id) }}" class="btn btn-outline-primary btn-sm" data-loading-text="Fetching…"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Fetch details</a>
-        {% elif can_edit %}
+          <form method="POST" action="{{ url_for('devices.fetch_device_info', id=device.id) }}" class="proxmox-fetch">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select class="form-select form-select-sm" name="credential_id" aria-label="Credential to sign in with" required>
+              {% if not proxmox_credential %}<option value="">Choose a credential</option>{% endif %}
+              {% for c in device.credentials %}<option value="{{ c.id }}"{% if proxmox_credential and c.id == proxmox_credential.id %} selected{% endif %}>{{ c.title }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-outline-primary btn-sm" data-loading-text="Fetching…"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Fetch details</button>
+            <div class="form-check small">
+              <input class="form-check-input" type="checkbox" name="skip_tls_check" value="1" id="proxmoxSkipTls">
+              <label class="form-check-label" for="proxmoxSkipTls">Accept a self-signed certificate</label>
+            </div>
+          </form>
+        {% else %}
           <a href="{{ url_for('credentials.add_credential', device_id=device.id) }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-key" aria-hidden="true"></i> Add credential</a>
         {% endif %}
       </div>
@@ -153,7 +164,8 @@
   (function () {
     // "Fetch details" can take a few seconds: show progress instead of a frozen page.
     document.querySelectorAll('[data-loading-text]').forEach(function (a) {
-      a.addEventListener('click', function () {
+      // Only once the form is really sent: the browser may still ask to choose a credential.
+      a.form.addEventListener('submit', function () {
         a.classList.add('disabled'); a.setAttribute('aria-disabled', 'true');
         a.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ' + a.getAttribute('data-loading-text');
       });

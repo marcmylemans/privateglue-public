@@ -17,7 +17,8 @@
   </div>
   {% else %}
   <div class="panel-body d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <span class="small text-body-secondary">Let an AI tool look up devices, notes and logins as you, read-only. What it reads is sent to the company that runs that AI tool, and an agent can be tricked by text it reads.</span>
+    <span class="small text-body-secondary">Read-only. The AI company sees what it reads.
+      {{ ui.hint('Text in a note can trick an AI tool.') }}</span>
     {% if mcp_tokens|length < feat.mcp.max_tokens() %}
     <a href="{{ url_for('mcp.new_token') }}" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> New token</a>
     {% else %}
@@ -40,6 +41,7 @@
         <span class="item-meta">
           {% if status == 'expired' %}<span class="status-dot bad me-1" aria-hidden="true"></span>Ended {{ row.expires_at.strftime('%d %b %Y') }}
           {% elif status == 'stale' %}<span class="status-dot bad me-1" aria-hidden="true"></span>Stopped working: your password, role or two-factor sign-in changed
+          {% elif status == 'two-factor' %}<span class="status-dot bad me-1" aria-hidden="true"></span>Paused until you set up two-factor sign-in
           {% elif row.expires_at %}Ends {{ row.expires_at.strftime('%d %b %Y') }}{% else %}No end date{% endif %}
           · {% if row.may_read_secrets %}May read shared secrets{% else %}No secrets{% endif %}
         </span>

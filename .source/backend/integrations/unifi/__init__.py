@@ -176,7 +176,7 @@ class UniFiNetwork(Integration):
     icon = "wifi"
     docs = "unifi.md"
     fields = [
-        Field("url", "Console address", kind="url", required=True,
+        Field("url", "Console address", destination=True, kind="url", required=True,
               placeholder="https://192.168.1.1",
               help="The address of your UniFi console or Network server, without a path."),
         Field("auth", "Sign in with", kind="select", default=AUTH_API_KEY,

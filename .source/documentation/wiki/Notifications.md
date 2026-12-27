@@ -8,6 +8,8 @@ PrivateGlue can tell you when something is running out, so you do not have to op
 |---|---|
 | A date to watch on a device (warranty, licence, certificate, support) | 30 days, 7 days and 1 day before, and once on the day itself |
 | A password with a reminder | Once, on the day it becomes due |
+| A scheduled backup that failed | At once, on every channel that is on |
+| An off-site backup copy that failed | At once, on every channel that is on |
 | Security events, if you tick them | At once: five failed sign-ins within ten minutes, a new administrator, two-factor sign-in turned off or reset |
 
 Each reminder is sent once. A date you move, such as a renewed certificate, gets its reminders again for the new date. Things that ran out more than 7 days before you turned notifications on are not announced.
@@ -16,7 +18,7 @@ Each reminder is sent once. A date you move, such as a renewed certificate, gets
 
 ## Channels
 
-You can use one or several. Each has a **Send test** button that tells you in plain words what went wrong if the test fails. The test uses what is in the form, saved or not.
+You can use one or several. Each has a **Send test** button that tells you in plain words what went wrong if the test fails. The test uses what is in the form, saved or not. When you change the server of the email or ntfy channel, type the password or access token again (or tick **Remove the saved value**): a saved one is never sent to a new server by itself.
 
 ### Email
 

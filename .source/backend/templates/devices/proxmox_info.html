@@ -37,7 +37,12 @@
 
 {% block content %}
 {% call ui.page_header('Proxmox details', 'Live data from ' ~ device.hostname ~ (' (' ~ device.ip_address ~ ')' if device.ip_address else ''), icon='hdd-stack') %}
-  <a href="{{ url_for('devices.fetch_device_info', id=device.id) }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Refresh</a>
+  <form method="POST" action="{{ url_for('devices.fetch_device_info', id=device.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="credential_id" value="{{ credential.id }}">
+    {% if skip_tls %}<input type="hidden" name="skip_tls_check" value="1">{% endif %}
+    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Refresh</button>
+  </form>
 {% endcall %}
 
 <h2 class="search-group-title"><i class="bi bi-server" aria-hidden="true"></i> Nodes</h2>

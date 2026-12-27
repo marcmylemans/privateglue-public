@@ -20,6 +20,8 @@ Each guide explains how to create the token or app registration the integration 
 4. Click **Sync now**. The sync runs in the background. Reload the page to see the result in the run history.
 5. Optionally choose **Automatic sync** (every 15 minutes up to once a week). The default is manual only.
 
+When you change the address (URL, host or port) of an integration, type its saved token or password again (or tick **Remove the saved value**). A saved one is never sent to a new address by itself.
+
 ## What a device sync does and does not do
 
 - It **never deletes** devices. A device that disappears from the other system stays in PrivateGlue until you remove it.

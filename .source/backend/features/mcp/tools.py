@@ -17,6 +17,7 @@ from backend import features
 from backend.extensions import db
 from backend.models.credentials import Credential
 from backend.models.devices import Device
+from backend.utils.sqltext import fold
 
 from . import service
 from .models import McpSharedCredential
@@ -266,8 +267,13 @@ def _iso(value):
 
 
 def _like(text):
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    escaped = fold(text).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
+
+
+def _has(column, like):
+    """The column contains the text of a ``_like()`` pattern, whatever its case or accents."""
+    return db.func.pg_fold(column).like(like, escape="\\")
 
 
 def _feature_module(key):
@@ -387,31 +393,31 @@ def tool_search(args, ctx):
     query = args["query"]
     like = _like(query)
     devices = (Device.query.filter(db.or_(
-        Device.hostname.ilike(like, escape="\\"), Device.ip_address.ilike(like, escape="\\"),
-        Device.mac_address.ilike(like, escape="\\"), Device.device_type.ilike(like, escape="\\"),
-        Device.operating_system.ilike(like, escape="\\"), Device.location.ilike(like, escape="\\"),
-        Device.serial_number.ilike(like, escape="\\")))
+        _has(Device.hostname, like), _has(Device.ip_address, like),
+        _has(Device.mac_address, like), _has(Device.device_type, like),
+        _has(Device.operating_system, like), _has(Device.location, like),
+        _has(Device.serial_number, like)))
         .order_by(Device.hostname).limit(SEARCH_EACH).all())
 
-    cred_filter = [Credential.title.ilike(like, escape="\\"), Credential.username.ilike(like, escape="\\"),
-                   Credential.address.ilike(like, escape="\\")]
+    cred_filter = [_has(Credential.title, like), _has(Credential.username, like),
+                   _has(Credential.address, like)]
     tags_mod = _feature_module("tags")
     if tags_mod is not None:
         tagged = db.session.query(tags_mod.CredentialTag.credential_id).filter(
-            tags_mod.CredentialTag.name.ilike(like, escape="\\"))
+            _has(tags_mod.CredentialTag.name, like))
         cred_filter.append(Credential.id.in_(tagged))
     creds = (Credential.query.filter(Credential.id.in_(_shared()), db.or_(*cred_filter))
              .order_by(Credential.title).limit(SEARCH_EACH).all())
     extras = _credential_extras(creds)
 
     from backend.app_setup import _note_snippet
-    q = query.lower()
+    q = fold(query)
     notes = []
     for note in _all_notes():
         content = _read(note["path"])
-        title_hit = q in note["name"].lower()
-        tag_hit = any(q in t.lower() for t in note["tags"])
-        body_hit = q in content.lower()
+        title_hit = q in fold(note["name"])
+        tag_hit = any(q in fold(t) for t in note["tags"])
+        body_hit = q in fold(content)
         if title_hit or tag_hit or body_hit:
             notes.append({"id": note["id"], "name": note["name"], "tags": note["tags"],
                           "snippet": _note_snippet(content, query if body_hit else None),
@@ -435,13 +441,13 @@ def tool_list_devices(args, ctx):
     if args.get("type"):
         query = query.filter(db.func.lower(Device.device_type) == args["type"].lower())
     if args.get("location"):
-        query = query.filter(Device.location.ilike(_like(args["location"]), escape="\\"))
+        query = query.filter(_has(Device.location, _like(args["location"])))
     if args.get("text"):
         like = _like(args["text"])
         query = query.filter(db.or_(
-            Device.hostname.ilike(like, escape="\\"), Device.ip_address.ilike(like, escape="\\"),
-            Device.mac_address.ilike(like, escape="\\"), Device.operating_system.ilike(like, escape="\\"),
-            Device.serial_number.ilike(like, escape="\\")))
+            _has(Device.hostname, like), _has(Device.ip_address, like),
+            _has(Device.mac_address, like), _has(Device.operating_system, like),
+            _has(Device.serial_number, like)))
     total = query.count()
     rows = query.order_by(db.func.lower(Device.hostname), Device.id).offset(offset).limit(limit).all()
     items = []
@@ -497,8 +503,8 @@ def tool_list_notes(args, ctx):
         wanted = args["tag"].lower()
         notes = [n for n in notes if any(t.lower() == wanted for t in n["tags"])]
     if args.get("text"):
-        q = args["text"].lower()
-        notes = [n for n in notes if q in n["name"].lower() or q in _read(n["path"]).lower()]
+        q = fold(args["text"])
+        notes = [n for n in notes if q in fold(n["name"]) or q in fold(_read(n["path"]))]
     notes.sort(key=lambda n: (-n["mtime"], n["name"].lower()))
     total = len(notes)
     page = notes[offset:offset + limit]
@@ -555,9 +561,9 @@ def tool_list_credentials(args, ctx):
     query = Credential.query.filter(Credential.id.in_(_shared()))
     if args.get("text"):
         like = _like(args["text"])
-        query = query.filter(db.or_(Credential.title.ilike(like, escape="\\"),
-                                    Credential.username.ilike(like, escape="\\"),
-                                    Credential.address.ilike(like, escape="\\")))
+        query = query.filter(db.or_(_has(Credential.title, like),
+                                    _has(Credential.username, like),
+                                    _has(Credential.address, like)))
     if args.get("tag"):
         tags_mod = _feature_module("tags")
         if tags_mod is None:

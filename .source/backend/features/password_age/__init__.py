@@ -212,18 +212,25 @@ class PasswordAgeFeature(Feature):
         return [(cred, ago(due_at(row), now)) for row, cred in query]
 
     def history(self, credential):
-        """Previous passwords, newest first, decrypted for the credential page only."""
+        """When each previous password was replaced, newest first. The passwords themselves
+        are fetched one at a time, see credential_secret."""
         now = utcnow()
         entries = (PasswordHistory.query.filter_by(credential_id=credential.id)
                    .order_by(PasswordHistory.replaced_at.desc(), PasswordHistory.id.desc())
                    .limit(KEEP).all())
-        return [{"id": e.id, "password": e.get_decrypted_password(), "ago": ago(e.replaced_at, now),
+        return [{"id": e.id, "ago": ago(e.replaced_at, now),
                  "exact": exact(e.replaced_at), "iso": iso(e.replaced_at)} for e in entries]
 
     def history_count(self, credential):
         return min(KEEP, PasswordHistory.query.filter_by(credential_id=credential.id).count())
 
     # --- hooks -------------------------------------------------------------------------------
+    def credential_secret(self, credential, kind, item_id):
+        if kind != "old_password":
+            return None
+        entry = PasswordHistory.query.filter_by(id=item_id, credential_id=credential.id).first()
+        return entry.get_decrypted_password() if entry else None
+
     def credential_validate(self, form, credential):
         if FIELD in form and _parse_choice(form.get(FIELD)) is None:
             return ["Choose how often to be reminded from the list."]

@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app, has_request_context, request
 
+from backend import features
 from backend.extensions import db
 
 from .models import McpCall, McpSetting, McpSharedCredential, McpToken
@@ -161,21 +162,36 @@ def create_token(user, name, expires_at, may_read_secrets):
     return row, token
 
 
+def _two_factor_missing(user):
+    """Does the policy ask this account for two-factor sign-in that it has not set up? The
+    pages then lead to the set-up, so a token must not be a way around it."""
+    two_factor = features.get("two_factor")
+    if two_factor is None:
+        return False
+    from backend.features.two_factor import service as two_factor_service
+    return (two_factor_service.policy_applies(user)
+            and not two_factor_service.is_enabled(user))
+
+
 def token_status(row, user=None, now=None):
-    """"active", "expired" or "stale" (the account's password, role or two-factor sign-in
-    changed after the token was made)."""
+    """"active", "expired", "stale" (the account's password, role or two-factor sign-in
+    changed after the token was made) or "two-factor" (the account still has to set up
+    two-factor sign-in; the token works again once it has)."""
     now = now or utcnow()
     if row.expires_at is not None and row.expires_at <= now:
         return "expired"
     if user is not None and (user.session_version or 0) != (row.session_version or 0):
         return "stale"
+    if user is not None and _two_factor_missing(user):
+        return "two-factor"
     return "active"
 
 
 def authenticate(token):
     """The (token row, user) for a presented token that may be used now, else (None, None).
     Checks: the shape, the hash, the end date, the owner exists, the owner's password and
-    role did not change since, and the owner is not waiting to change their password."""
+    role did not change since, the owner is not waiting to change their password, and has
+    two-factor sign-in when the policy asks for it."""
     from backend.models.users import User
     if not looks_like_token(token):
         return None, None

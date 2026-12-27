@@ -11,7 +11,9 @@ Templates build links with ``page_url(page=3)``: the current address with those 
 changed, every other filter kept. ``None`` drops an argument.
 """
 from flask import request, url_for
-from sqlalchemy import or_
+from sqlalchemy import func, or_
+
+from backend.utils.sqltext import fold
 
 PAGE_SIZES = (25, 50, 100, 200)
 DEFAULT_PAGE_SIZE = 50
@@ -59,9 +61,9 @@ def search_text(args):
 
 
 def like(column, text):
-    """Case-insensitive "contains" match that treats % and _ in the text literally."""
-    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return column.ilike(f"%{escaped}%", escape="\\")
+    """A "contains" match that ignores case and accents, and treats % and _ in the text literally."""
+    escaped = fold(text).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return func.pg_fold(column).like(f"%{escaped}%", escape="\\")
 
 
 def matches_any(columns, text):

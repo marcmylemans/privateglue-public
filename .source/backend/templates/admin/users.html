@@ -3,7 +3,7 @@
 {% block title %}Users · {{ APP_NAME }}{% endblock %}
 
 {% block content %}
-{% call ui.page_header('Users', 'Who can sign in, and what they are allowed to do.', count=users|length) %}
+{% call ui.page_header('Users', count=users|length) %}
   {% if can_add %}
   <a href="{{ url_for('admin.create_user') }}" class="btn btn-primary"><i class="bi bi-person-plus" aria-hidden="true"></i> Add user</a>
   {% endif %}
@@ -78,14 +78,4 @@
 </div>
 
 {% if feat.two_factor %}{% include "features/two_factor/admin_users_panel.html" %}{% endif %}
-
-<div class="panel">
-  <div class="panel-body small text-body-secondary">
-    <div class="row g-3">
-      <div class="col-md-4">{{ ui.role_badge('admin') }}<div class="mt-1">Everything, including users, deleting content, backups and system info.</div></div>
-      <div class="col-md-4">{{ ui.role_badge('editor') }}<div class="mt-1">Add and edit devices, notes and credentials. Can't delete.</div></div>
-      <div class="col-md-4">{{ ui.role_badge('readonly') }}<div class="mt-1">View everything, including credential passwords. Can't change anything.</div></div>
-    </div>
-  </div>
-</div>
 {% endblock %}

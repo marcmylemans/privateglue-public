@@ -10,7 +10,7 @@
 {%- if active %}<span class="visually-hidden">, sorted {{ 'descending' if descending else 'ascending' }}</span>{% endif %}</a>
 {%- endmacro %}
 {% macro sort_attr(key) -%}{% if sort == key %}aria-sort="{{ 'descending' if descending else 'ascending' }}"{% endif %}{%- endmacro %}
-{% call ui.page_header('Devices', 'Hardware, VMs and network gear in your environment.', count=pager.total) %}
+{% call ui.page_header('Devices', count=pager.total) %}
   {% if can_edit %}
     <div class="dropdown">
       <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

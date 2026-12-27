@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="narrow-page">
-{{ ui.page_header('Add user', 'They can change their password later from their profile.', icon='person-plus') }}
+{{ ui.page_header('Add user', icon='person-plus') }}
 
 <form method="POST" class="panel">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

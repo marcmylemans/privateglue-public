@@ -59,6 +59,56 @@
       ta.remove();
     });
   }
+  /* ---------------- Secrets of a credential ---------------- */
+  var SECRET_MASK = '••••••••••••';
+  function secretBody(btn, how) {
+    var body = new URLSearchParams();
+    body.set('what', btn.getAttribute(how === 'copied' ? 'data-secret-copy' : 'data-secret-show'));
+    body.set('how', how);
+    return body;
+  }
+  function secretFrom(status, text) {
+    var data = null;
+    try { data = JSON.parse(text); } catch (e) { /* a sign-in page instead of JSON */ }
+    if (data && typeof data.value === 'string') return data.value;
+    var err = new Error('secret');
+    err.pgMessage = (data && data.error) || (status === 429 ? 'Too many at once. Wait a minute and try again.' : 'Could not get it. Reload the page and sign in again.');
+    throw err;
+  }
+  function fetchSecret(btn, how) {
+    return fetch(btn.getAttribute('data-secret-url'), {
+      method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': CSRF }, body: secretBody(btn, how)
+    }).then(function (r) { return r.text().then(function (t) { return secretFrom(r.status, t); }); });
+  }
+  // Browsers only allow a copy as the direct result of a click. On https the clipboard takes
+  // a promise, so the click still counts when the answer arrives. On plain http (common at
+  // home) there is only the old way, which cannot wait: ask for the value while the click runs.
+  function copySecret(btn) {
+    if (navigator.clipboard && window.isSecureContext) {
+      if (!window.ClipboardItem || !navigator.clipboard.write) return fetchSecret(btn, 'copied').then(copyText);
+      var failed = null;
+      var blob = fetchSecret(btn, 'copied').then(function (v) { return new Blob([v], { type: 'text/plain' }); })
+        .catch(function (err) { failed = err; throw err; });
+      return navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).catch(function (err) { throw failed || err; });
+    }
+    return new Promise(function (resolve) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', btn.getAttribute('data-secret-url'), false);
+      xhr.setRequestHeader('X-CSRFToken', CSRF);
+      xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+      xhr.send(secretBody(btn, 'copied').toString());
+      resolve(copyText(secretFrom(xhr.status, xhr.responseText)));
+    });
+  }
+  // value null hides it again and takes it out of the page.
+  function showSecret(btn, value) {
+    var target = $(btn.getAttribute('data-secret-target')), show = value !== null;
+    if (target.tagName === 'TEXTAREA') { target.value = show ? value : ''; target.hidden = !show; }
+    else target.value = show ? value : SECRET_MASK;
+    btn.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+    btn.setAttribute('aria-label', (show ? 'Hide' : 'Show') + btn.getAttribute('aria-label').replace(/^(Show|Hide)/, ''));
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  }
   function flashCopied(btn) {
     var icon = btn.querySelector('i');
     btn.classList.add('copied');
@@ -468,6 +518,14 @@
         if (el.getAttribute('data-bs-autohide') !== 'false') setTimeout(function () { inst.hide(); }, parseInt(el.getAttribute('data-bs-delay') || '5000', 10));
       });
       $all('[data-bs-toggle="tooltip"]').forEach(function (el) { new bootstrap.Tooltip(el); });
+      // A hint closes with Escape, and with a tap or click somewhere else.
+      var closeHint = function () {
+        var el = document.activeElement;
+        if (el && el.classList.contains('pg-hint')) el.blur();
+        $all('.pg-hint[aria-describedby]').forEach(function (h) { var t = bootstrap.Tooltip.getInstance(h); if (t) t.hide(); });
+      };
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeHint(); });
+      document.addEventListener('pointerdown', function (e) { if (!e.target.closest('.pg-hint')) closeHint(); });
     }
 
     setupConfirm();
@@ -481,6 +539,22 @@
       if (!text) { toast('Nothing to copy yet', 'warning'); return; }
       copyText(text).then(function () { flashCopied(btn); toast(btn.getAttribute('data-copy-message') || 'Copied to clipboard'); })
         .catch(function () { toast('Copy failed. Select the text and copy it manually.', 'danger'); });
+    });
+
+    // Secrets of a credential are not in the page. Show and copy fetch them, one at a time.
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-secret-show], [data-secret-copy]');
+      if (!btn) return;
+      if (btn.hasAttribute('data-secret-copy')) {
+        copySecret(btn).then(function () { flashCopied(btn); toast(btn.getAttribute('data-copy-message') || 'Copied to clipboard'); })
+          .catch(function (err) { toast((err && err.pgMessage) || 'Copy failed. Show it and copy it by hand.', 'danger'); });
+        return;
+      }
+      if (btn.getAttribute('aria-pressed') === 'true') { showSecret(btn, null); return; }
+      btn.disabled = true;
+      fetchSecret(btn, 'shown').then(function (value) { showSecret(btn, value); })
+        .catch(function (err) { toast((err && err.pgMessage) || 'Could not show it. Try again.', 'danger'); })
+        .then(function () { btn.disabled = false; btn.focus(); });
     });
 
     // Reveal masked values (data-reveal next to .secret-value) and toggle password inputs

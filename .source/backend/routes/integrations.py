@@ -75,6 +75,24 @@ def _demo_blocked():
     return False
 
 
+def _moved(integration, row, form):
+    """Did an address the saved secrets are sent to change?"""
+    def same(value, default):
+        return str(value or default or "").strip().rstrip("/").lower()
+    return any(f.name in row.settings
+               and same(row.settings.get(f.name), f.default) != same(form.get(f.name), f.default)
+               for f in integration.fields if f.destination)
+
+
+def _needs_secrets_again(integration, row, form):
+    """The labels of saved secrets that would go to a new address without being typed."""
+    if not _moved(integration, row, form):
+        return []
+    return [f.label for f in integration.fields
+            if f.secret and row.secrets.get(f.name) and not (form.get(f.name) or "").strip()
+            and form.get(f"clear_{f.name}") != "on"]
+
+
 def apply_form(integration, row, form):
     """Copy the posted settings form onto the config row. Returns a list of problems."""
     settings, secrets = dict(row.settings), dict(row.secrets)
@@ -140,6 +158,14 @@ def configure(key):
     if request.method == "POST":
         if _demo_blocked():
             db.session.rollback()
+            return redirect(url_for("integrations.configure", key=key))
+        again = _needs_secrets_again(integration, row, request.form)
+        if again:  # save nothing: the old secrets stay with the old address
+            db.session.rollback()
+            for label in again:
+                flash(f"The address changed, so enter {label} again, or tick \"Remove the "
+                      "saved value\".", "danger")
+            flash("Nothing was saved.", "warning")
             return redirect(url_for("integrations.configure", key=key))
         problems = apply_form(integration, row, request.form)
         if problems and row.enabled:

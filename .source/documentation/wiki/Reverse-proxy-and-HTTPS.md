@@ -11,6 +11,8 @@ FORCE_HTTPS=true
 TRUSTED_PROXIES=1
 ```
 
+Installed with the Proxmox VE script? The settings are in `/etc/privateglue/privateglue.env` inside the container, see [Install on Proxmox VE](Install-on-Proxmox#behind-a-reverse-proxy).
+
 | Setting | Why |
 |---|---|
 | `FORCE_HTTPS=true` | Login cookies are only sent over HTTPS, and browsers are told to always use HTTPS for this address. Only set it when HTTPS really works, otherwise you cannot sign in over plain HTTP any more. |

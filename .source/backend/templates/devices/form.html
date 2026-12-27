@@ -17,11 +17,11 @@
 {% set show_ways = not is_edit and not clone %}
 <div class="{{ 'page-with-aside' if show_ways else 'narrow-page' }}">
 {% if clone %}
-  {{ ui.page_header('Duplicate ' ~ source.hostname, 'Type, OS and location are copied. Give the new device its own name and network details.', icon='copy') }}
+  {{ ui.page_header('Duplicate ' ~ source.hostname, icon='copy', hint_text='Copies type, OS and location.') }}
 {% elif is_edit %}
   {{ ui.page_header('Edit ' ~ device.hostname, icon=device.device_type | device_icon) }}
 {% else %}
-  {{ ui.page_header('Add device', 'Only the hostname and type are required. You can fill in the rest later.', icon='plus-lg') }}
+  {{ ui.page_header('Add device', icon='plus-lg', hint_text='Only hostname and type are needed.') }}
 {% endif %}
 
 {% set types = ['Desktop', 'Laptop', 'Server', 'VM', 'Switch', 'Router', 'Firewall', 'AccessPoint', 'NAS', 'Printer', 'IoT', 'Camera', 'Phone', 'Tablet', 'Other'] %}
@@ -29,10 +29,10 @@
 <form method="POST" class="panel" novalidate
       action="{% if is_edit %}{{ url_for('devices.edit_device', id=device.id) }}{% else %}{{ url_for('devices.add_device') }}{% endif %}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if edit_state %}<input type="hidden" name="edit_state" value="{{ edit_state }}">{% endif %}
 
   <div class="form-section">
     <h2 class="form-section-title"><i class="bi bi-tag" aria-hidden="true"></i> Identity</h2>
-    <p class="form-section-desc">How you'll recognise this device in lists and search.</p>
     <div class="row g-3">
       <div class="col-sm-7">
         <label class="form-label" for="hostname">Hostname</label>
@@ -58,9 +58,8 @@
       <div class="col-12">
         <label class="form-label" for="location">Location <span class="optional">optional</span></label>
         <input type="text" class="form-control" id="location" name="location" list="locationOptions" maxlength="100"
-               value="{{ device.location if device and device.location else '' }}" placeholder="e.g. Rack A1, Home office, pve-01" aria-describedby="locationHelp">
+               value="{{ device.location if device and device.location else '' }}" placeholder="e.g. Rack A1, Home office, pve-01">
         <datalist id="locationOptions">{% for loc in known_locations %}<option value="{{ loc }}">{% endfor %}</datalist>
-        <div id="locationHelp" class="form-text">Physical or logical place. Existing locations are suggested as you type.</div>
       </div>
     </div>
   </div>

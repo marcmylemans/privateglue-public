@@ -4,7 +4,7 @@
 {% block breadcrumb %}{{ ui.breadcrumbs([('Devices', url_for('devices.list_devices')), ('Discovered', None)]) }}{% endblock %}
 
 {% block content %}
-{{ ui.page_header('Discovered devices', 'Found on your network by a scan. Pick the ones to add.', icon='radar', count=combined_data|length if combined_data else 0) }}
+{{ ui.page_header('Discovered devices', icon='radar', count=combined_data|length if combined_data else 0) }}
 
 {% if combined_data and combined_data|length > 0 %}
 <form method="post" action="{{ url_for('devices.import_discovered_devices') }}">
@@ -70,8 +70,8 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="enabled" value="on">
           <button type="submit" class="btn btn-primary" id="scanTurnOn"><i class="bi bi-toggle-on" aria-hidden="true"></i> Turn on scanning from this server</button>
+          {{ ui.hint('Only for your own network, never a shared server.') }}
         </form>
-        <p class="small text-body-secondary mb-0">Once on, administrators can make this server look for devices on a private network. Turn it on when the server stands in your own network; leave it off on a server you share with others. You can turn it off again here at any time.</p>
       {% else %}
         <p class="small text-body-secondary mb-0">An administrator can turn it on here.</p>
       {% endif %}
@@ -90,6 +90,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div class="col-sm-7 col-lg-5">
             <label class="form-label" for="scanNetwork">Network to scan</label>
+            {{ ui.hint('Private networks, up to 1024 addresses. Replaces the list above.') }}
             <input type="text" class="form-control mono" id="scanNetwork" name="network" value="{{ scan_suggestion }}" placeholder="192.168.1.0/24" required spellcheck="false" autocapitalize="none" inputmode="decimal">
           </div>
           <div class="col-auto">
@@ -99,14 +100,11 @@
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="use_tcp" id="scanTcp" checked>
               <label class="form-check-label" for="scanTcp">Also find devices that do not answer ping</label>
+              {{ ui.hint('Turn off if fake devices show up.') }}
             </div>
-            <div class="form-text">Tries a few common ports (web, SSH, file sharing, remote desktop). Windows machines often ignore ping. Turn this off if the list fills up with devices that do not exist.</div>
           </div>
         </form>
-        <div class="form-text mt-2">
-          Private networks only, up to 1024 addresses per scan. The result replaces the list above; nothing is added to your devices until you import it.
-          {% if scan_server_address %}This server sees itself as <span class="mono">{{ scan_server_address }}</span>. If that is not an address from your own network, PrivateGlue runs on Docker's internal network: it can still reach your network, but MAC addresses need the host network.{% endif %}
-        </div>
+        {% if scan_server_address %}<div class="form-text mt-2">This server sees itself as <span class="mono">{{ scan_server_address }}</span>. If that is not an address from your own network, PrivateGlue runs on Docker's internal network: it can still reach your network, but MAC addresses need the host network.</div>{% endif %}
       {% endif %}
       {% if scan_policy == 'switch' and scan_state.status != 'running' %}
         <form method="post" action="{{ url_for('devices.set_server_scan') }}" class="mt-3 pt-3 border-top d-flex flex-wrap align-items-center gap-2">
@@ -142,11 +140,11 @@
         <div class="row g-3 mt-0">
           <div class="col-lg-6">
             <label class="form-label small" for="probeServer">Address</label>
+            {{ ui.hint('Use an address the probe can reach.') }}
             <div class="input-group">
               <input type="text" class="form-control mono" id="probeServer" value="{{ probe_server }}" readonly>
               <button class="btn btn-outline-secondary" type="button" data-copy="#probeServer" data-copy-message="Address copied" aria-label="Copy address"><i class="bi bi-copy" aria-hidden="true"></i></button>
             </div>
-            <div class="form-text">As your browser sees it. Use the address the probe machine can reach.</div>
           </div>
           <div class="col-lg-6">
             <label class="form-label small" for="probeKey">API key</label>
@@ -155,7 +153,6 @@
               <button class="btn btn-outline-secondary" type="button" data-pw-toggle="#probeKey" aria-label="Show password" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i></button>
               <button class="btn btn-outline-secondary" type="button" data-copy="#probeKey" data-copy-message="Key copied" aria-label="Copy key"><i class="bi bi-copy" aria-hidden="true"></i></button>
             </div>
-            <div class="form-text">Only administrators see the key. It can fill this list and nothing else.</div>
           </div>
         </div>
         <p class="small text-body-secondary mt-3 mb-1">Set both as environment variables, then start the probe:</p>
@@ -173,8 +170,7 @@ probe</code>
         {% endif %}
       </li>
       <li>
-        <div class="step-title">Review what it found</div>
-        <p class="small text-body-secondary mb-0">The list appears at the top of this page. Nothing is added to your devices until you import it. Each run replaces the previous list.</p>
+        <div class="step-title">Review what it found {{ ui.hint('Each run replaces the list.') }}</div>
       </li>
     </ol>
   </div>
